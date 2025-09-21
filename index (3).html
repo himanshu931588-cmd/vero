@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vero - Comprehensive Fake News Detection Platform</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <h2>🔍 Vero</h2>
+            </div>
+            <div class="nav-menu" id="nav-menu">
+                <a href="#home" class="nav-link">Home</a>
+                <a href="#analysis-types" class="nav-link">Analysis</a>
+                <a href="#fact-sources" class="nav-link">Sources</a>
+                <a href="#monitoring" class="nav-link">Monitoring</a>
+                <a href="#team" class="nav-link">Team</a>
+                <a href="#about" class="nav-link">About</a>
+            </div>
+            <div class="nav-toggle" id="nav-toggle">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section id="home" class="hero">
+        <div class="container">
+            <div class="hero-content">
+                <h1>Comprehensive Fake News Detection Platform</h1>
+                <p>Advanced AI-powered platform for analyzing YouTube videos, news articles, images, memes, and social media content. Real-time verification with trusted fact-checking sources and comprehensive credibility scoring.</p>
+                <div class="hero-buttons">
+                    <button class="btn btn--primary btn--lg" id="start-analysis-btn">Start Analysis</button>
+                    <button class="btn btn--outline btn--lg" id="view-sources-btn">View Sources</button>
+                </div>
+                <div class="feature-highlights">
+                    <span class="feature-item">✓ Multi-Platform Analysis</span>
+                    <span class="feature-item">✓ Real-Time Verification</span>
+                    <span class="feature-item">✓ Trusted Sources Integration</span>
+                    <span class="feature-item">✓ Indian Content Specialization</span>
+                </div>
+            </div>
+            <div class="hero-visual">
+                <div class="platform-overview">
+                    <div class="overview-stat">
+                        <div class="stat-number">8+</div>
+                        <div class="stat-label">Trusted Sources</div>
+                    </div>
+                    <div class="overview-stat">
+                        <div class="stat-number">4</div>
+                        <div class="stat-label">Analysis Types</div>
+                    </div>
+                    <div class="overview-stat">
+                        <div class="stat-number">100%</div>
+                        <div class="stat-label">Real API Integration</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Analysis Types Section -->
+    <section id="analysis-types" class="section analysis-types-section">
+        <div class="container">
+            <h2>Comprehensive Analysis Capabilities</h2>
+            <p class="section-description">Choose from multiple analysis methods to verify content across different platforms and formats</p>
+            
+            <div class="analysis-grid">
+                <div class="analysis-card video-analysis" data-type="video">
+                    <div class="analysis-icon">🎥</div>
+                    <h3>YouTube Video Analysis</h3>
+                    <p>Real YouTube API integration for video metadata, comment sentiment, and channel verification</p>
+                    <div class="analysis-features">
+                        <span class="feature">Video metadata</span>
+                        <span class="feature">Comment analysis</span>
+                        <span class="feature">Channel verification</span>
+                        <span class="feature">Real-time processing</span>
+                    </div>
+                    <div class="processing-time">Processing: 30-60 seconds</div>
+                    <button class="btn btn--primary analysis-btn">Analyze Video</button>
+                </div>
+
+                <div class="analysis-card news-analysis" data-type="news">
+                    <div class="analysis-icon">📰</div>
+                    <h3>News Article Analysis</h3>
+                    <p>AI-powered fake news detection, source credibility verification, and bias analysis</p>
+                    <div class="analysis-features">
+                        <span class="feature">Source verification</span>
+                        <span class="feature">Bias detection</span>
+                        <span class="feature">Claim extraction</span>
+                        <span class="feature">Cross-referencing</span>
+                    </div>
+                    <div class="processing-time">Processing: 15-30 seconds</div>
+                    <button class="btn btn--primary analysis-btn">Analyze Article</button>
+                </div>
+
+                <div class="analysis-card image-analysis" data-type="image">
+                    <div class="analysis-icon">🖼️</div>
+                    <h3>Image & Meme Analysis</h3>
+                    <p>OCR text extraction, reverse image search, meme verification, and deepfake detection</p>
+                    <div class="analysis-features">
+                        <span class="feature">OCR processing</span>
+                        <span class="feature">Reverse search</span>
+                        <span class="feature">Meme verification</span>
+                        <span class="feature">Visual analysis</span>
+                    </div>
+                    <div class="processing-time">Processing: 20-40 seconds</div>
+                    <button class="btn btn--primary analysis-btn">Analyze Image</button>
+                </div>
+
+                <div class="analysis-card social-analysis" data-type="social">
+                    <div class="analysis-icon">📱</div>
+                    <h3>Social Media Analysis</h3>
+                    <p>WhatsApp forward verification, social post fact-checking, and viral content analysis</p>
+                    <div class="analysis-features">
+                        <span class="feature">Pattern recognition</span>
+                        <span class="feature">Chain detection</span>
+                        <span class="feature">Viral analysis</span>
+                        <span class="feature">Source tracking</span>
+                    </div>
+                    <div class="processing-time">Processing: 10-25 seconds</div>
+                    <button class="btn btn--primary analysis-btn">Analyze Content</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Analysis Interface Section -->
+    <section id="analysis-interface" class="section analysis-interface-section">
+        <div class="container">
+            <div class="analysis-container">
+                <div class="analysis-header">
+                    <h2 id="analysis-title">Select Analysis Type</h2>
+                    <p id="analysis-description">Choose an analysis type above to get started</p>
+                </div>
+
+                <!-- Video Analysis Interface -->
+                <div id="video-interface" class="analysis-interface hidden">
+                    <div class="input-section">
+                        <label class="form-label">YouTube Video URL</label>
+                        <div class="input-group">
+                            <input type="url" id="video-url" placeholder="https://youtube.com/watch?v=..." class="form-control">
+                            <button id="analyze-video-btn" class="btn btn--primary">
+                                <span class="btn-icon">🔍</span>
+                                Analyze
+                            </button>
+                        </div>
+                        <div class="input-help">
+                            <p><strong>Specializations:</strong> Political analysis, Historical content, Educational videos</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- News Analysis Interface -->
+                <div id="news-interface" class="analysis-interface hidden">
+                    <div class="input-section">
+                        <div class="input-tabs">
+                            <button class="tab-btn active" data-tab="url">Article URL</button>
+                            <button class="tab-btn" data-tab="text">Paste Text</button>
+                        </div>
+                        <div class="tab-content active" data-content="url">
+                            <label class="form-label">News Article URL</label>
+                            <div class="input-group">
+                                <input type="url" id="news-url" placeholder="https://example.com/news-article..." class="form-control">
+                                <button id="analyze-news-url-btn" class="btn btn--primary">
+                                    <span class="btn-icon">📊</span>
+                                    Analyze
+                                </button>
+                            </div>
+                        </div>
+                        <div class="tab-content" data-content="text">
+                            <label class="form-label">News Article Text</label>
+                            <textarea id="news-text" placeholder="Paste the news article content here..." class="form-control" rows="8"></textarea>
+                            <button id="analyze-news-text-btn" class="btn btn--primary">
+                                <span class="btn-icon">📊</span>
+                                Analyze Text
+                            </button>
+                        </div>
+                        <div class="input-help">
+                            <p><strong>Focus:</strong> Indian political news, Government policies, Historical claims</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Image Analysis Interface -->
+                <div id="image-interface" class="analysis-interface hidden">
+                    <div class="input-section">
+                        <label class="form-label">Upload Image or Meme</label>
+                        <div class="upload-area" id="image-upload-area">
+                            <div class="upload-content">
+                                <div class="upload-icon">📷</div>
+                                <p>Drag and drop an image here, or click to select</p>
+                                <p class="upload-formats">Supports: JPG, PNG, GIF, WEBP</p>
+                                <input type="file" id="image-file" accept="image/*" class="file-input">
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <input type="url" id="image-url" placeholder="Or paste image URL..." class="form-control">
+                            <button id="analyze-image-btn" class="btn btn--primary">
+                                <span class="btn-icon">🔍</span>
+                                Analyze
+                            </button>
+                        </div>
+                        <div class="input-help">
+                            <p><strong>Capabilities:</strong> Text extraction, Image verification, Meme fact-checking</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Social Media Analysis Interface -->
+                <div id="social-interface" class="analysis-interface hidden">
+                    <div class="input-section">
+                        <div class="input-tabs">
+                            <button class="tab-btn active" data-tab="whatsapp">WhatsApp Forward</button>
+                            <button class="tab-btn" data-tab="social">Social Post</button>
+                        </div>
+                        <div class="tab-content active" data-content="whatsapp">
+                            <label class="form-label">WhatsApp Forward Message</label>
+                            <textarea id="whatsapp-text" placeholder="Paste the WhatsApp forward message here..." class="form-control" rows="6"></textarea>
+                            <button id="analyze-whatsapp-btn" class="btn btn--primary">
+                                <span class="btn-icon">📱</span>
+                                Verify Forward
+                            </button>
+                        </div>
+                        <div class="tab-content" data-content="social">
+                            <label class="form-label">Social Media Content</label>
+                            <textarea id="social-text" placeholder="Paste social media post content here..." class="form-control" rows="6"></textarea>
+                            <button id="analyze-social-btn" class="btn btn--primary">
+                                <span class="btn-icon">📊</span>
+                                Analyze Post
+                            </button>
+                        </div>
+                        <div class="input-help">
+                            <p><strong>Specializations:</strong> Viral claims, Chain messages, Political misinformation</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Area -->
+                <div id="analysis-results" class="analysis-results">
+                    <!-- Results will be populated dynamically -->
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Credibility Scoring System -->
+    <section id="credibility-system" class="section credibility-section">
+        <div class="container">
+            <h2>Credibility Scoring System</h2>
+            <p class="section-description">Our AI-powered system evaluates content across multiple dimensions to provide accurate credibility scores</p>
+            
+            <div class="credibility-levels">
+                <div class="credibility-level verified-true">
+                    <div class="level-indicator">90-100%</div>
+                    <div class="level-info">
+                        <h4>Verified True</h4>
+                        <p>Information verified by multiple trusted sources</p>
+                    </div>
+                </div>
+                <div class="credibility-level likely-true">
+                    <div class="level-indicator">75-89%</div>
+                    <div class="level-info">
+                        <h4>Likely True</h4>
+                        <p>Information supported by credible sources with minor uncertainties</p>
+                    </div>
+                </div>
+                <div class="credibility-level mixed">
+                    <div class="level-indicator">50-74%</div>
+                    <div class="level-info">
+                        <h4>Mixed/Needs Context</h4>
+                        <p>Partially accurate but requires additional context or clarification</p>
+                    </div>
+                </div>
+                <div class="credibility-level likely-false">
+                    <div class="level-indicator">25-49%</div>
+                    <div class="level-info">
+                        <h4>Likely False</h4>
+                        <p>Information contradicted by credible sources</p>
+                    </div>
+                </div>
+                <div class="credibility-level verified-false">
+                    <div class="level-indicator">0-24%</div>
+                    <div class="level-info">
+                        <h4>Verified False</h4>
+                        <p>Information debunked by multiple trusted sources</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Trusted Sources Section -->
+    <section id="fact-sources" class="section fact-sources-section">
+        <div class="container">
+            <h2>Trusted Fact-Checking Sources</h2>
+            <p class="section-description">We cross-reference content with 8+ established fact-checking organizations</p>
+            
+            <div class="sources-grid">
+                <div class="source-card international">
+                    <div class="source-icon">🌐</div>
+                    <h3>FactCheck.org</h3>
+                    <p>Political claims and government data verification</p>
+                    <div class="source-type">International</div>
+                    <a href="https://www.factcheck.org" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card indian">
+                    <div class="source-icon">🇮🇳</div>
+                    <h3>The Wire Fact Check</h3>
+                    <p>Indian politics and social issues verification</p>
+                    <div class="source-type">Indian Focus</div>
+                    <a href="https://thewire.in/category/the-wire-fact-check" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card international">
+                    <div class="source-icon">📺</div>
+                    <h3>BBC Reality Check</h3>
+                    <p>International news and policy analysis</p>
+                    <div class="source-type">International</div>
+                    <a href="https://www.bbc.com/news/reality_check" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card international">
+                    <div class="source-icon">⚖️</div>
+                    <h3>PolitiFact</h3>
+                    <p>Political statements and campaign promises</p>
+                    <div class="source-type">International</div>
+                    <a href="https://www.politifact.com" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card international">
+                    <div class="source-icon">🔍</div>
+                    <h3>Snopes</h3>
+                    <p>General claims and viral content verification</p>
+                    <div class="source-type">General</div>
+                    <a href="https://www.snopes.com" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card official">
+                    <div class="source-icon">🏛️</div>
+                    <h3>PIB Fact Check</h3>
+                    <p>Government schemes and official policies</p>
+                    <div class="source-type">Official</div>
+                    <a href="https://pib.gov.in/indexm.aspx" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card indian">
+                    <div class="source-icon">💥</div>
+                    <h3>BOOM Fact Check</h3>
+                    <p>Social media claims and WhatsApp forwards</p>
+                    <div class="source-type">Indian Focus</div>
+                    <a href="https://www.boomlive.in" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+                <div class="source-card indian">
+                    <div class="source-icon">📱</div>
+                    <h3>Alt News</h3>
+                    <p>Communal claims and image verification</p>
+                    <div class="source-type">Indian Focus</div>
+                    <a href="https://www.altnews.in" target="_blank" class="btn btn--outline btn--sm">Visit Source</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Real-Time Monitoring Section -->
+    <section id="monitoring" class="section monitoring-section">
+        <div class="container">
+            <h2>Real-Time News Monitoring</h2>
+            <p class="section-description">Live analysis of breaking news and trending misinformation across Indian news sources</p>
+            
+            <div class="monitoring-dashboard">
+                <div class="monitoring-stats">
+                    <div class="stat-card">
+                        <div class="stat-number">24/7</div>
+                        <div class="stat-label">Monitoring</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">50+</div>
+                        <div class="stat-label">News Sources</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">Real-Time</div>
+                        <div class="stat-label">Alerts</div>
+                    </div>
+                </div>
+                
+                <div class="trending-alerts">
+                    <h3>Recent Trending Claims</h3>
+                    <div class="alert-list">
+                        <div class="alert-item">
+                            <div class="alert-status mixed">Mixed</div>
+                            <div class="alert-content">
+                                <h4>Political claim about government scheme</h4>
+                                <p>Viral social media claim requires additional context</p>
+                            </div>
+                            <div class="alert-time">2 hours ago</div>
+                        </div>
+                        <div class="alert-item">
+                            <div class="alert-status verified-false">False</div>
+                            <div class="alert-content">
+                                <h4>Historical misinformation about freedom fighters</h4>
+                                <p>Debunked by multiple historical sources</p>
+                            </div>
+                            <div class="alert-time">5 hours ago</div>
+                        </div>
+                        <div class="alert-item">
+                            <div class="alert-status verified-true">Verified</div>
+                            <div class="alert-content">
+                                <h4>Official government policy announcement</h4>
+                                <p>Confirmed by official government sources</p>
+                            </div>
+                            <div class="alert-time">1 day ago</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Team Section -->
+    <section id="team" class="section team-section">
+        <div class="container">
+            <h2>Our Student Innovation Team</h2>
+            <p class="team-intro">First-year engineering students pioneering AI-powered fake news detection technology</p>
+            <div class="team-grid" id="team-grid">
+                <!-- Team members will be populated by JavaScript -->
+            </div>
+        </div>
+    </section>
+
+    <!-- About Section -->
+    <section id="about" class="section about-section">
+        <div class="container">
+            <h2>About Vero Platform</h2>
+            <div class="about-content">
+                <div class="about-text">
+                    <p>Vero is a comprehensive fake news detection platform that combines advanced AI algorithms with trusted fact-checking sources to verify content across multiple formats - from YouTube videos to WhatsApp forwards.</p>
+                    <p>Our platform specializes in Indian content analysis, with deep understanding of local context, political landscape, and cultural nuances. We provide real-time verification capabilities with detailed credibility scoring.</p>
+                </div>
+                
+                <div class="features-grid">
+                    <div class="feature-item">
+                        <div class="feature-icon">🤖</div>
+                        <h4>AI-Powered Analysis</h4>
+                        <p>Advanced machine learning algorithms for content verification across all media types.</p>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">🔗</div>
+                        <h4>Multi-Source Integration</h4>
+                        <p>Cross-reference with 8+ trusted fact-checking organizations and official sources.</p>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">🇮🇳</div>
+                        <h4>Indian Context Expertise</h4>
+                        <p>Specialized analysis of Indian political content, historical claims, and regional issues.</p>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">⚡</div>
+                        <h4>Real-Time Processing</h4>
+                        <p>Instant analysis and verification with live monitoring of trending misinformation.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="section cta-section">
+        <div class="container">
+            <div class="cta-content">
+                <h2>Start Verifying Content Now</h2>
+                <p>Join the fight against misinformation with comprehensive fact-checking across all media formats.</p>
+                <button class="btn btn--primary btn--lg" id="start-verification-btn">Begin Verification</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Loading Modal -->
+    <div id="loading-modal" class="modal hidden">
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="loading-spinner"></div>
+            <h3 id="loading-title">Analyzing Content...</h3>
+            <p id="loading-description">Processing through AI verification layers</p>
+            <div class="analysis-steps" id="analysis-steps">
+                <div class="step">
+                    <span class="step-icon">⏳</span>
+                    <span class="step-text">Preprocessing content...</span>
+                </div>
+                <div class="step">
+                    <span class="step-icon">⏳</span>
+                    <span class="step-text">AI analysis in progress...</span>
+                </div>
+                <div class="step">
+                    <span class="step-icon">⏳</span>
+                    <span class="step-text">Cross-referencing sources...</span>
+                </div>
+                <div class="step">
+                    <span class="step-icon">⏳</span>
+                    <span class="step-text">Calculating credibility score...</span>
+                </div>
+                <div class="step">
+                    <span class="step-icon">⏳</span>
+                    <span class="step-text">Generating report...</span>
+                </div>
+            </div>
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" id="analysis-progress"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
