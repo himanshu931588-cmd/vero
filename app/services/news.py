@@ -18,6 +18,7 @@ from app.services.factcheck import (
     lookup_domain_reputation,
     search_google_fact_check,
 )
+from app.services.readability import analyze_readability, extractive_summary
 from app.services.scoring import build_credibility
 from app.services.security import UnsafeUrlError, normalize_and_validate_url, safe_fetch_bytes
 from app.services.text_nlp import analyze_text_signals
@@ -245,6 +246,8 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             raise ValueError("Please paste at least 30 characters of news text for meaningful analysis.")
 
     nlp = analyze_text_signals(analysis_text)
+    readability = analyze_readability(analysis_text)
+    summary_sentences = extractive_summary(analysis_text, max_sentences=2)
     if content_type == "text" and nlp["embedded_urls"]:
         first_host = urlparse(nlp["embedded_urls"][0]).hostname or ""
         if first_host:
@@ -502,6 +505,8 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
                 "sentiment": nlp["sentiment"],
                 "embedded_urls": nlp["embedded_urls"][:5],
                 "headline_gap_warning": headline_gap_warning,
+                "readability": readability,
+                "extractive_summary": summary_sentences,
             },
         },
         "recommendations": recommendations,
