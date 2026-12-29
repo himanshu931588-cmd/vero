@@ -4,18 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Vero is an AI-powered misinformation detection and fact-checking platform for YouTube videos, news articles, images, memes, and WhatsApp forwards.">
-    <title>Vero — Misinformation Detection &amp; Fact-Checking Platform</title>
+    <title>Vero — Enchanted 3D Misinformation Detection &amp; Fact-Checking</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2321808d'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cline x1='38' y1='38' x2='50' y2='50' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="/static/fairytale.css">
 </head>
 <body>
+    <!-- Animated Fairytale Sky & Aurora Background -->
+    <div class="fairy-aurora" aria-hidden="true"></div>
+    <canvas id="fairy-sky" aria-hidden="true"></canvas>
+
     <!-- Navigation -->
     <nav class="navbar">
         <div class="container nav-container">
             <a href="#home" class="nav-brand">
-                <span class="brand-mark">🔍</span>
+                <span class="brand-mark">✨</span>
                 <span class="brand-text">Vero</span>
-                <span class="brand-badge">v2.0</span>
+                <span class="brand-badge">v2.2</span>
             </a>
 
             <div class="nav-menu" id="nav-menu">
@@ -69,6 +74,59 @@
             </div>
 
             <div class="hero-visual">
+                <!-- Interactive 3D Fairytale Crystal Citadel & Orbital Astrolabe -->
+                <div class="fairy-stage" id="fairy-stage" aria-hidden="true">
+                    <div class="fairy-orb-halo"></div>
+                    <div class="fairy-ring fairy-ring--outer"><span class="ring-gem"></span></div>
+                    <div class="fairy-ring fairy-ring--mid"><span class="ring-gem"></span></div>
+                    <div class="fairy-ring fairy-ring--inner"><span class="ring-gem"></span></div>
+                    <span class="lantern-orb lantern-orb--1"></span>
+                    <span class="lantern-orb lantern-orb--2"></span>
+                    <span class="lantern-orb lantern-orb--3"></span>
+                    <span class="lantern-orb lantern-orb--4"></span>
+                    <div class="fairy-crystal-core">
+                        <svg viewBox="0 0 200 240" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="crystalLeft" x1="0" y1="0" x2="1" y2="1">
+                                    <stop offset="0%" stop-color="#fff4d6" />
+                                    <stop offset="45%" stop-color="#f39ac5" />
+                                    <stop offset="100%" stop-color="#7c3fa0" />
+                                </linearGradient>
+                                <linearGradient id="crystalRight" x1="1" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#e7fffb" />
+                                    <stop offset="45%" stop-color="#74e8d8" />
+                                    <stop offset="100%" stop-color="#3c4fa8" />
+                                </linearGradient>
+                                <linearGradient id="spiresGold" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#fff6cc" />
+                                    <stop offset="100%" stop-color="#e8a947" />
+                                </linearGradient>
+                            </defs>
+                            <!-- Floating Prism Base -->
+                            <polygon points="100,224 44,142 100,158" fill="url(#crystalLeft)" opacity="0.92" />
+                            <polygon points="100,224 156,142 100,158" fill="url(#crystalRight)" opacity="0.92" />
+                            <polygon points="100,158 44,142 100,118" fill="#fff7e2" opacity="0.65" />
+                            <polygon points="100,158 156,142 100,118" fill="#d8fcf7" opacity="0.58" />
+                            <!-- Fairytale Castle Spires Rising From Crystal -->
+                            <rect x="74" y="102" width="52" height="44" rx="4" fill="#3a2068" opacity="0.9" />
+                            <rect x="86" y="76" width="28" height="70" rx="3" fill="#4f2d85" />
+                            <polygon points="100,18 82,78 118,78" fill="url(#spiresGold)" />
+                            <rect x="64" y="96" width="16" height="48" rx="2" fill="#5e3796" />
+                            <polygon points="72,56 60,98 84,98" fill="url(#spiresGold)" />
+                            <rect x="120" y="96" width="16" height="48" rx="2" fill="#5e3796" />
+                            <polygon points="128,56 116,98 140,98" fill="url(#spiresGold)" />
+                            <!-- Glowing Castle Windows -->
+                            <path d="M96 106 a4 4 0 0 1 8 0 v10 h-8 z" fill="#fff3b0" />
+                            <path d="M69 112 a3 3 0 0 1 6 0 v8 h-6 z" fill="#ffd9ec" />
+                            <path d="M125 112 a3 3 0 0 1 6 0 v8 h-6 z" fill="#c7fff6" />
+                            <!-- Crown Star -->
+                            <path d="M100 6 L103 14 L111 17 L103 20 L100 28 L97 20 L89 17 L97 14 Z" fill="#fff8d6" />
+                            <!-- Delicate Facet Shine -->
+                            <polygon points="100,224 80,152 100,158" fill="#ffffff" opacity="0.22" />
+                        </svg>
+                    </div>
+                </div>
+
                 <div class="platform-overview">
                     <div class="overview-stat">
                         <div class="stat-number" id="hero-sources-count">8+</div>
@@ -94,6 +152,22 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- Layered Fairytale Horizon Silhouette -->
+        <div class="fairy-horizon" aria-hidden="true">
+            <svg viewBox="0 0 1440 120" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <path class="fairy-hill-back" d="M0,74 C180,32 340,96 540,58 C740,20 920,86 1120,44 C1260,16 1360,52 1440,40 L1440,120 L0,120 Z" />
+                <g class="fairy-castle-fill" transform="translate(1080, 12)">
+                    <rect x="20" y="34" width="60" height="40" />
+                    <polygon points="30,6 18,36 42,36" />
+                    <polygon points="50,0 38,36 62,36" />
+                    <polygon points="70,10 60,36 80,36" />
+                    <rect x="34" y="48" width="6" height="9" rx="3" fill="#f6d27a" />
+                    <rect x="52" y="44" width="6" height="10" rx="3" fill="#f6d27a" />
+                </g>
+                <path class="fairy-hill-front" d="M0,88 C220,56 420,108 680,76 C920,46 1180,102 1440,70 L1440,120 L0,120 Z" />
+            </svg>
         </div>
     </section>
 
@@ -451,7 +525,7 @@
     <footer class="footer">
         <div class="container footer-inner">
             <div>
-                <strong>🔍 Vero v2.0</strong> — AI-Powered Misinformation Detection Platform
+                <strong>✨ Vero v2.2</strong> — Enchanted AI Misinformation Detection Platform
                 <div class="footer-note">Heuristic &amp; metadata signals assist human verification; always confirm critical claims with primary sources.</div>
             </div>
             <div class="footer-links">
@@ -486,5 +560,6 @@
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
     <script src="app.js"></script>
+    <script src="/static/fairytale.js"></script>
 </body>
 </html>

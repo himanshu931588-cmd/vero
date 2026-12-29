@@ -125,8 +125,7 @@ function applyTheme(theme) {
 
 function initTheme() {
     const saved = localStorage.getItem('vero-theme');
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+    applyTheme(saved || 'dark');
 }
 
 function showLoading(title, description) {
