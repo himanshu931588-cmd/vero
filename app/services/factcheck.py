@@ -19,6 +19,7 @@ from app.config import (
     settings,
 )
 from app.schemas import FactCheckClaimMatch, FactCheckLink, ScoreFactor
+from app.services.domain_intel import inspect_domain_structure
 
 logger = logging.getLogger("vero.factcheck")
 
@@ -145,6 +146,8 @@ def lookup_domain_reputation(hostname: str) -> dict:
         host = host[4:]
 
     is_punycode = host.startswith("xn--") or ".xn--" in host
+    structural = inspect_domain_structure(host)
+    extra_signals = list(structural.get("signals") or [])
 
     # Exact match first
     if host in DOMAIN_REPUTATION:
@@ -191,7 +194,9 @@ def lookup_domain_reputation(hostname: str) -> dict:
             "is_punycode": is_punycode,
             "lookalike_warning": lookalike_warning,
             "impersonated_domain": impersonated,
-            "risk_signals": risk_signals,
+            "risk_signals": sorted(set([*risk_signals, *extra_signals])),
+            "domain_entropy": structural.get("entropy"),
+            "structural_risk": structural.get("structural_risk"),
         }
 
     # Trusted TLDs heuristic
@@ -233,7 +238,9 @@ def lookup_domain_reputation(hostname: str) -> dict:
         "is_punycode": is_punycode,
         "lookalike_warning": None,
         "impersonated_domain": None,
-        "risk_signals": risk_signals,
+        "risk_signals": sorted(set([*risk_signals, *extra_signals])),
+        "domain_entropy": structural.get("entropy"),
+        "structural_risk": structural.get("structural_risk"),
     }
 
 
