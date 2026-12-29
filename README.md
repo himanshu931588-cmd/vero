@@ -1,6 +1,6 @@
 # 🔍 Vero — Misinformation Detection & Fact-Checking Platform
 
-**Vero v2.0** is a full-stack misinformation detection and fact-checking platform built by **Team Uncapped Coder** (first-year B.Tech students). It pairs a **Python FastAPI backend** with a responsive, security-hardened web interface to analyze YouTube videos, news articles, images/memes, and WhatsApp forwards — with transparent 5-tier credibility scoring and saved SQLite history.
+**Vero v2.2** is a Python-first misinformation detection and fact-checking platform built by **Team Uncapped Coder** (first-year B.Tech students). It pairs a hardened **Python FastAPI backend** and **Python CLI / maintenance toolkit** with a responsive, security-hardened web interface to analyze YouTube videos, news articles, images/memes, and WhatsApp forwards — with transparent 5-tier credibility scoring and saved SQLite history.
 
 ---
 
@@ -30,27 +30,39 @@
 ```text
 vero/
 ├── app/
-│   ├── main.py              # FastAPI routes, CORS, static serving
+│   ├── main.py              # FastAPI routes, security headers, rate limiter, caching
+│   ├── cli.py               # Python CLI (`python cli.py ...` or `vero ...`)
 │   ├── config.py            # Environment settings, trusted sources, team data
-│   ├── database.py          # SQLite persistence & monitoring summary
+│   ├── database.py          # SQLite WAL, migrations, search, cache, feedback, analytics
 │   ├── schemas.py           # Pydantic request/response models
 │   └── services/
 │       ├── scoring.py       # 5-tier credibility scoring system
-│       ├── security.py      # URL validation & SSRF-safe HTTP fetcher
-│       ├── text_nlp.py      # Deterministic NLP, sentiment, claims & bias cues
-│       ├── factcheck.py     # Trusted fact-checker links & optional Google FC API
-│       ├── news.py          # Article scraping & source credibility checks
-│       ├── youtube.py       # YouTube Data API v3 + public oEmbed fallback
-│       ├── image.py         # Pillow forensics, ELA, dHash, EXIF & optional OCR
-│       └── social.py        # WhatsApp forward & social media detector
+│       ├── security.py      # URL validation, SSRF protection, magic-byte sniffing
+│       ├── rate_limit.py    # Thread-safe sliding-window rate limiter
+│       ├── text_nlp.py      # Precompiled NLP, sentiment, tactics, claims & bias cues
+│       ├── readability.py   # Flesch, FK Grade, Gunning Fog & extractive summary
+│       ├── similarity.py    # TF-IDF cosine, Jaccard 3-grams & 64-bit SimHash
+│       ├── domain_intel.py  # Domain entropy/DGA & structural phishing risk
+│       ├── factcheck.py     # Trusted links, lookalike detector & Google FC API cache
+│       ├── reporting.py     # Markdown, plain-text & XSS-safe HTML report exporters
+│       ├── news.py          # Charset-aware scraping, citations & headline-gap checks
+│       ├── youtube.py       # Parallel YouTube Data API v3 + public oEmbed fallback
+│       ├── image.py         # Block-grid ELA, C2PA scan, dHash, EXIF & async OCR
+│       └── social.py        # WhatsApp forward, KYC/OTP scam & phishing link detector
+├── scripts/
+│   ├── db_tool.py           # SQLite status, online backup, vacuum & cache cleanup
+│   └── smoke_test.py        # Fast offline Python module smoke test
 ├── static/
 │   ├── index.html
 │   ├── style.css
 │   └── app.js
 ├── tests/
-│   └── test_api.py          # Automated pytest suite
+│   ├── test_api.py          # API integration, security & migration tests
+│   └── test_python_modules.py # Readability, similarity, domain intel, reports & CLI
 ├── docs/
 │   └── Vero_Presentation.pdf
+├── cli.py                   # CLI launcher
+├── pyproject.toml           # Python packaging & tool configuration
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -88,10 +100,15 @@ vero/
 
 ---
 
-## 🧪 Running Tests
+## 🧪 Running Tests & Python CLI
 
 ```bash
 pytest -v
+python scripts/smoke_test.py
+python cli.py check-domain reutrs.com
+python cli.py compare "Forward to 10 groups tonight" "Share to 10 groups tonight"
+python cli.py readability "Official data shows inflation eased this quarter."
+python scripts/db_tool.py status
 ```
 
 ---
@@ -100,17 +117,29 @@ pytest -v
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | Backend status & active capability flags |
-| `GET` | `/api/config` | Trusted sources, team info, and capabilities |
+| `GET` | `/api/health` | Backend status, uptime, cache & capability flags |
+| `GET` | `/api/ready` | Readiness probe verifying SQLite connectivity |
+| `GET` | `/api/config` | Trusted sources, team info, and runtime limits |
+| `GET` | `/api/domains/check?url=...` | Domain reputation, entropy & lookalike check |
 | `POST` | `/api/analyze/video` | Analyze a YouTube video URL |
 | `POST` | `/api/analyze/news` | Analyze a news article URL or pasted text |
 | `POST` | `/api/analyze/image/upload` | Upload an image for forensic analysis & OCR |
 | `POST` | `/api/analyze/image/url` | Fetch & analyze a public image URL |
 | `POST` | `/api/analyze/social` | Verify a WhatsApp forward or social post |
-| `GET` | `/api/history` | List saved checks (supports `?type=` and `?limit=`) |
-| `GET` | `/api/history/{id}` | Retrieve full analysis report by ID |
+| `POST` | `/api/analyze/claim` | Quick single-claim verification check |
+| `POST` | `/api/analyze/batch` | Analyze up to 10 text/social items concurrently |
+| `POST` | `/api/analyze/similarity` | Compare two texts (TF-IDF, Jaccard, SimHash) |
+| `POST` | `/api/analyze/readability` | Readability scores & extractive summary |
+| `GET` | `/api/history` | List saved checks (`type`, `q`, `min_score`, `max_score`, `sort`) |
+| `GET` | `/api/history/search` | Paginated search response (`items`, `total`, `has_more`) |
+| `GET` | `/api/history/{id}` | Retrieve full analysis record by ID |
 | `DELETE` | `/api/history/{id}` | Delete a saved analysis record |
-| `GET` | `/api/monitoring` | Live aggregate metrics & recent checks |
+| `POST` / `GET` | `/api/history/{id}/feedback` | Submit or list reviewer feedback |
+| `GET` | `/api/history/{id}/report` | Export formatted report (`?format=md\|txt\|html`) |
+| `GET` | `/api/history/{id}/export` | Export single record as JSON |
+| `GET` | `/api/export` | Bulk export history (`?format=csv\|json`) |
+| `GET` | `/api/monitoring` | Live analytics, distributions, topics & cache stats |
+| `POST` | `/api/cache/clear` | Clear TTL analysis cache (`X-Admin-Key` if configured) |
 
 ---
 
