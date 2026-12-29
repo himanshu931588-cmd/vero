@@ -1,8 +1,9 @@
-"""News article fetching, metadata extraction, and credibility analysis."""
+"""News article fetching, charset-aware parsing, metadata extraction, and credibility analysis."""
 
 from __future__ import annotations
 
 import json
+import math
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -13,12 +14,26 @@ from app.config import settings
 from app.schemas import ScoreFactor
 from app.services.factcheck import (
     build_fact_check_links,
+    evaluate_fact_check_matches,
     lookup_domain_reputation,
     search_google_fact_check,
 )
 from app.services.scoring import build_credibility
 from app.services.security import UnsafeUrlError, normalize_and_validate_url, safe_fetch_bytes
 from app.services.text_nlp import analyze_text_signals
+
+
+def _decode_html_bytes(raw_bytes: bytes) -> str:
+    """Decode HTML bytes accurately using charset-normalizer when available."""
+    try:
+        from charset_normalizer import from_bytes
+
+        best = from_bytes(raw_bytes[:65536]).best()
+        if best and best.encoding:
+            return raw_bytes.decode(best.encoding, errors="replace")
+    except Exception:
+        pass
+    return raw_bytes.decode("utf-8", errors="replace")
 
 
 def _extract_json_ld_article(soup: BeautifulSoup) -> Dict[str, Optional[str]]:
@@ -89,9 +104,12 @@ def _meta_content(soup: BeautifulSoup, *names: str) -> Optional[str]:
 
 
 def parse_article_html(html: str, url: str) -> Dict[str, Any]:
-    """Parse title, metadata, and clean main text from an HTML news page."""
+    """Parse title, metadata, outbound citation domains, and clean main text from HTML."""
     soup = BeautifulSoup(html, "html.parser")
     ld = _extract_json_ld_article(soup)
+
+    canonical_tag = soup.find("link", rel=lambda v: v and "canonical" in (v if isinstance(v, list) else [v]))
+    canonical_url = canonical_tag.get("href").strip() if canonical_tag and canonical_tag.get("href") else url
 
     title = (
         ld["headline"]
@@ -107,10 +125,29 @@ def parse_article_html(html: str, url: str) -> Dict[str, Any]:
         soup, "article:published_time", "publish-date", "pubdate", "date"
     )
 
+    page_host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+
     for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "aside", "form", "svg"]):
         tag.decompose()
 
     article_root = soup.find("article") or soup.find("main") or soup.body or soup
+
+    # Count external citations linked inside the article body
+    external_domains: List[str] = []
+    trusted_citation_domains: List[str] = []
+    seen_hosts = set()
+    for a in article_root.find_all("a", href=True):
+        href = str(a["href"]).strip()
+        if not href.startswith(("http://", "https://")):
+            continue
+        link_host = (urlparse(href).hostname or "").lower().removeprefix("www.")
+        if not link_host or link_host == page_host or link_host in seen_hosts:
+            continue
+        seen_hosts.add(link_host)
+        external_domains.append(link_host)
+        if lookup_domain_reputation(link_host)["credibility_rating"] == "High":
+            trusted_citation_domains.append(link_host)
+
     paragraphs = [
         " ".join(p.get_text(" ", strip=True).split())
         for p in article_root.find_all("p")
@@ -129,7 +166,10 @@ def parse_article_html(html: str, url: str) -> Dict[str, Any]:
         "author": author,
         "publisher": publisher,
         "published_at": published_at,
+        "canonical_url": canonical_url[:500],
         "body_text": body_text[:15000],
+        "external_link_count": len(external_domains),
+        "trusted_citations": trusted_citation_domains[:6],
     }
 
 
@@ -140,9 +180,12 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
         "author": None,
         "publisher": None,
         "published_at": None,
+        "canonical_url": None,
+        "external_link_count": 0,
+        "trusted_citations": [],
         "fetch_status": "not_applicable",
     }
-    source_info = {
+    source_info: Dict[str, Any] = {
         "domain": "Pasted Text",
         "credibility_rating": "Unknown",
         "verification_status": "No Source URL Provided",
@@ -150,6 +193,8 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
         "matched_rule": None,
     }
     final_url: Optional[str] = None
+    headline_text: Optional[str] = None
+    body_only_text: Optional[str] = None
     analysis_text = content.strip()
     data_mode = "live_backend"
 
@@ -171,22 +216,25 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             if resp_type and "html" not in resp_type and "xml" not in resp_type and "text" not in resp_type:
                 raise ValueError(f"URL returned unsupported content type: {resp_type}")
 
-            html = raw_bytes.decode("utf-8", errors="replace")
+            html = _decode_html_bytes(raw_bytes)
             parsed = parse_article_html(html, fetched_url)
+            headline_text = parsed["title"]
+            body_only_text = parsed["body_text"]
             article_meta = {
                 "title": parsed["title"],
                 "description": parsed["description"],
                 "author": parsed["author"],
                 "publisher": parsed["publisher"],
                 "published_at": parsed["published_at"],
+                "canonical_url": parsed["canonical_url"],
+                "external_link_count": parsed["external_link_count"],
+                "trusted_citations": parsed["trusted_citations"],
                 "fetch_status": "fetched",
             }
             analysis_text = f"{parsed['title']}\n\n{parsed['body_text']}".strip()
         except UnsafeUrlError:
             raise
         except (httpx.HTTPError, ValueError) as exc:
-            article_meta["fetch_status"] = f"fetch_failed: {exc}"
-            data_mode = "domain_only_fallback"
             raise ValueError(
                 f"Could not fetch article content from {source_info['domain']} ({exc}). "
                 "The site may block automated requests or be behind a paywall. "
@@ -203,11 +251,28 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             source_info = lookup_domain_reputation(first_host)
             source_info["note"] = "Inferred from URL found inside pasted text."
 
+    # Detect clickbait headline vs calmer body text
+    headline_gap_warning = False
+    if headline_text and body_only_text and len(body_only_text) >= 120:
+        h_nlp = analyze_text_signals(headline_text)
+        b_nlp = analyze_text_signals(body_only_text)
+        if int(h_nlp["sensational_score"]) - int(b_nlp["sensational_score"]) >= 30:
+            headline_gap_warning = True
+
     factors: List[ScoreFactor] = []
 
-    # 1. Source reputation
+    # 1. Source reputation & lookalike detection
     rating = source_info["credibility_rating"]
-    if rating == "High":
+    if source_info.get("impersonated_domain"):
+        factors.append(
+            ScoreFactor(
+                name="Lookalike / Impersonation Domain",
+                impact=-35,
+                status="negative",
+                description=str(source_info.get("lookalike_warning") or "Domain resembles a trusted institution."),
+            )
+        )
+    elif rating == "High":
         factors.append(
             ScoreFactor(
                 name="Source Reputation",
@@ -273,7 +338,18 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             )
         )
 
-    # 3. Sensationalism / clickbait
+    # 3. Primary-source outbound links inside fetched article
+    if article_meta["trusted_citations"]:
+        factors.append(
+            ScoreFactor(
+                name="Primary Source Links",
+                impact=8,
+                status="positive",
+                description=f"Links directly to trusted source(s): {', '.join(article_meta['trusted_citations'][:3])}.",
+            )
+        )
+
+    # 4. Sensationalism / clickbait
     if nlp["sensational_score"] >= 55:
         factors.append(
             ScoreFactor(
@@ -293,7 +369,29 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             )
         )
 
-    # 4. Bias framing
+    if headline_gap_warning:
+        factors.append(
+            ScoreFactor(
+                name="Headline Sensationalism Gap",
+                impact=-10,
+                status="warning",
+                description="The headline is noticeably more sensational than the article body — read beyond the title.",
+            )
+        )
+
+    # 5. Manipulation tactics
+    if len(nlp["manipulation_tactics"]) >= 2:
+        tactic_names = ", ".join(str(t["tactic"]) for t in nlp["manipulation_tactics"][:3])
+        factors.append(
+            ScoreFactor(
+                name="Manipulation Tactics",
+                impact=-14,
+                status="negative",
+                description=f"Multiple persuasion tactics detected: {tactic_names}.",
+            )
+        )
+
+    # 6. Bias framing
     if nlp["bias_score"] >= 50:
         factors.append(
             ScoreFactor(
@@ -304,7 +402,7 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             )
         )
 
-    # 5. Author / date transparency (for fetched URLs)
+    # 7. Author / date transparency (for fetched URLs)
     if content_type == "url":
         if article_meta.get("author") and article_meta.get("published_at"):
             factors.append(
@@ -325,7 +423,7 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
                 )
             )
 
-    # 6. High-risk health/medical claims caution
+    # 8. High-risk health/medical claims caution
     if "Health & Medicine" in nlp["topics"] and rating != "High":
         factors.append(
             ScoreFactor(
@@ -336,16 +434,21 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             )
         )
 
-    credibility = build_credibility(50, factors)
-
+    # 9. External Fact-Check API integration
     query_source = article_meta.get("title") or (nlp["claims"][0] if nlp["claims"] else analysis_text[:120])
     fc_links = build_fact_check_links(query_source, prioritize_indian=bool(nlp["indian_context"]))
     fc_matches = await search_google_fact_check(query_source)
+    fc_factor = evaluate_fact_check_matches(fc_matches)
+    if fc_factor:
+        factors.append(fc_factor)
+
+    credibility = build_credibility(50, factors)
 
     title = article_meta.get("title") or (
         analysis_text.splitlines()[0][:100] if analysis_text else "News Article Analysis"
     )
     preview = (analysis_text[:260] + "...") if len(analysis_text) > 260 else analysis_text
+    read_time_minutes = max(1, math.ceil(int(nlp["word_count"]) / 200)) if int(nlp["word_count"]) > 0 else 1
 
     recommendations = []
     if credibility.score >= 75:
@@ -355,6 +458,8 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
     else:
         recommendations.append("Hold off on sharing this content until confirmed by reputable wire services or official agencies.")
 
+    if source_info.get("impersonated_domain"):
+        recommendations.append(f"Warning: Check the URL carefully — navigate directly to {source_info['impersonated_domain']} instead.")
     if nlp["claims"]:
         recommendations.append("Compare extracted statistics, dates, and quotes directly against primary sources (e.g. PIB, RBI, WHO).")
     if content_type == "url" and source_info["credibility_rating"] == "Unknown":
@@ -379,8 +484,14 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             "article_metadata": article_meta,
             "nlp": {
                 "word_count": nlp["word_count"],
+                "read_time_minutes": read_time_minutes,
+                "sentence_count": nlp["sentence_count"],
+                "avg_sentence_length": nlp["avg_sentence_length"],
+                "lexical_diversity": nlp["lexical_diversity"],
                 "topics": nlp["topics"],
                 "claims": nlp["claims"],
+                "claims_detailed": nlp["claims_detailed"],
+                "manipulation_tactics": nlp["manipulation_tactics"],
                 "bias_score": nlp["bias_score"],
                 "bias_label": nlp["bias_label"],
                 "sensational_score": nlp["sensational_score"],
@@ -390,6 +501,7 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
                 "factuality_rating": nlp["factuality_rating"],
                 "sentiment": nlp["sentiment"],
                 "embedded_urls": nlp["embedded_urls"][:5],
+                "headline_gap_warning": headline_gap_warning,
             },
         },
         "recommendations": recommendations,
