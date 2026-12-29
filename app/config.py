@@ -300,7 +300,7 @@ TEAM_DATA = [
     {
         "name": "Himanshu Mishra",
         "role": "Co-Founder & Team Leader",
-        "education": "B.Tech Computer Science Engineering — First Year",
+        "education": "B.Tech Computer Science Engineering — 2nd Year",
         "status": "Current Student",
         "description": (
             "Leading platform development, frontend experience, and YouTube analysis "
@@ -316,7 +316,7 @@ TEAM_DATA = [
     {
         "name": "Faisal Akhtar Khan",
         "role": "Co-Founder & Backend Lead",
-        "education": "B.Tech AI & Data Science — First Year",
+        "education": "B.Tech AI & Data Science — 2nd Year",
         "status": "Current Student",
         "description": (
             "Architecting the Python backend services, NLP analysis pipelines, "
@@ -332,7 +332,7 @@ TEAM_DATA = [
     {
         "name": "Aditya Kumar",
         "role": "Database & Operations Lead",
-        "education": "First Year Engineering Student",
+        "education": "2nd Year Engineering Student",
         "status": "Current Student",
         "description": (
             "Managing database persistence, image forensics pipelines, "

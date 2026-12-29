@@ -1,6 +1,6 @@
 # 🔍 Vero — Misinformation Detection & Fact-Checking Platform
 
-**Vero v2.2** is a Python-first misinformation detection and fact-checking platform built by **Team Uncapped Coder** (first-year B.Tech students). It pairs a hardened **Python FastAPI backend** and **Python CLI / maintenance toolkit** with a responsive, security-hardened web interface to analyze YouTube videos, news articles, images/memes, and WhatsApp forwards — with transparent 5-tier credibility scoring and saved SQLite history.
+**Vero v2.2** is a Python-first misinformation detection and fact-checking platform built by **Team Uncapped Coder** (2nd-year B.Tech students). It pairs a hardened **Python FastAPI backend** and **Python CLI / maintenance toolkit** with a responsive, security-hardened web interface to analyze YouTube videos, news articles, images/memes, and WhatsApp forwards — with transparent 5-tier credibility scoring and saved SQLite history.
 
 ---
 
