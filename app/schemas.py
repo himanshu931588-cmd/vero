@@ -239,3 +239,56 @@ class MonitoringSummary(BaseModel):
     daily_activity: List[Dict[str, Any]] = []
     feedback_summary: Dict[str, int] = {}
     cache_stats: Dict[str, Any] = {}
+
+
+class SimilarityRequest(BaseModel):
+    text_a: str = Field(..., min_length=5, max_length=30000)
+    text_b: str = Field(..., min_length=5, max_length=30000)
+
+    @field_validator("text_a", "text_b")
+    @classmethod
+    def strip_text(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Text cannot be empty")
+        return cleaned
+
+
+class SimilarityResponse(BaseModel):
+    combined_score: float
+    verdict: str
+    cosine_tfidf: float
+    jaccard_3gram: float
+    simhash_a: str
+    simhash_b: str
+    simhash_hamming_distance: int
+    simhash_similarity: float
+
+
+class ReadabilityRequest(BaseModel):
+    text: str = Field(..., min_length=10, max_length=50000)
+    max_summary_sentences: int = Field(default=2, ge=1, le=6)
+
+    @field_validator("text")
+    @classmethod
+    def strip_text(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Text cannot be empty")
+        return cleaned
+
+
+class ReadabilityResponse(BaseModel):
+    word_count: int
+    sentence_count: int
+    syllable_count: int
+    complex_word_count: int
+    avg_sentence_length: float
+    avg_syllables_per_word: float
+    flesch_reading_ease: float
+    flesch_kincaid_grade: float
+    gunning_fog_index: float
+    reading_level: str
+    passive_voice_ratio: float
+    estimated_read_seconds: int
+    extractive_summary: List[str] = []

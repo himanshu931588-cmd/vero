@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import TEAM_DATA, TRUSTED_FACT_CHECKERS, settings
@@ -38,7 +38,11 @@ from app.schemas import (
     MonitoringSummary,
     NewsAnalysisRequest,
     PaginatedHistoryResponse,
+    ReadabilityRequest,
+    ReadabilityResponse,
     ScoreFactor,
+    SimilarityRequest,
+    SimilarityResponse,
     SocialAnalysisRequest,
     VideoAnalysisRequest,
 )
@@ -51,8 +55,11 @@ from app.services.factcheck import (
 from app.services.image import analyze_image_bytes, analyze_image_url, is_tesseract_available
 from app.services.news import analyze_news
 from app.services.rate_limit import SlidingWindowRateLimiter
+from app.services.readability import analyze_readability, extractive_summary
+from app.services.reporting import render_html_report, render_markdown_report, render_text_report
 from app.services.scoring import build_credibility
 from app.services.security import UnsafeUrlError
+from app.services.similarity import compare_texts
 from app.services.social import analyze_social
 from app.services.text_nlp import analyze_text_signals
 from app.services.youtube import analyze_youtube_video
@@ -257,6 +264,10 @@ async def health_check():
             "rate_limiting": True,
             "batch_analysis": True,
             "export_csv_json": True,
+            "readability_analysis": True,
+            "similarity_detection": True,
+            "structured_reports": True,
+            "python_cli": True,
         },
     }
 
@@ -530,6 +541,22 @@ async def api_analyze_social(payload: SocialAnalysisRequest):
     return saved
 
 
+@app.post("/api/analyze/similarity", response_model=SimilarityResponse)
+async def api_analyze_similarity(payload: SimilarityRequest):
+    """Compare two texts using TF-IDF cosine, Jaccard 3-grams, and 64-bit SimHash."""
+    return compare_texts(payload.text_a, payload.text_b)
+
+
+@app.post("/api/analyze/readability", response_model=ReadabilityResponse)
+async def api_analyze_readability(payload: ReadabilityRequest):
+    """Compute readability metrics and extractive summary for news or social text."""
+    metrics = analyze_readability(payload.text)
+    metrics["extractive_summary"] = extractive_summary(
+        payload.text, max_sentences=payload.max_summary_sentences
+    )
+    return metrics
+
+
 @app.post("/api/analyze/batch", response_model=BatchAnalysisResponse)
 async def api_analyze_batch(payload: BatchAnalysisRequest):
     """Analyze up to 10 news-text, WhatsApp, or social items concurrently."""
@@ -656,6 +683,31 @@ async def api_export_record(record_id: int):
     return JSONResponse(
         content=record,
         headers={"Content-Disposition": f'attachment; filename="vero-analysis-{record_id}.json"'},
+    )
+
+
+@app.get("/api/history/{record_id}/report")
+async def api_record_report(
+    record_id: int,
+    fmt: str = Query(default="md", alias="format", pattern="^(md|txt|html)$"),
+):
+    record = db.get_analysis(record_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    if fmt == "html":
+        return HTMLResponse(
+            content=render_html_report(record),
+            headers={"Content-Disposition": f'inline; filename="vero-report-{record_id}.html"'},
+        )
+    if fmt == "txt":
+        return PlainTextResponse(
+            content=render_text_report(record),
+            headers={"Content-Disposition": f'inline; filename="vero-report-{record_id}.txt"'},
+        )
+    return PlainTextResponse(
+        content=render_markdown_report(record),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'inline; filename="vero-report-{record_id}.md"'},
     )
 
 

@@ -48,7 +48,7 @@ def _parse_origins(value: str | None) -> List[str]:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Vero"
-    app_version: str = "2.1.0"
+    app_version: str = "2.2.0"
     host: str = field(default_factory=lambda: os.getenv("VERO_HOST", "127.0.0.1"))
     port: int = field(default_factory=lambda: _parse_int(os.getenv("VERO_PORT"), 8000, minimum=1, maximum=65535))
     debug: bool = field(default_factory=lambda: _parse_bool(os.getenv("VERO_DEBUG"), False))
