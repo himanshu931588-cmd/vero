@@ -1,21 +1,34 @@
-"""YouTube video analysis service with Data API v3 + public oEmbed fallback."""
+"""YouTube video analysis service with parallel Data API v3 calls + public oEmbed fallback."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from app.config import YOUTUBE_API_BASE, settings
+from app.config import CREDIBLE_YOUTUBE_CHANNELS, YOUTUBE_API_BASE, settings
 from app.schemas import ScoreFactor
-from app.services.factcheck import build_fact_check_links, search_google_fact_check
+from app.services.factcheck import (
+    build_fact_check_links,
+    evaluate_fact_check_matches,
+    search_google_fact_check,
+)
 from app.services.scoring import build_credibility
-from app.services.text_nlp import analyze_sentiment, analyze_text_signals
+from app.services.text_nlp import analyze_sentiment, analyze_text_signals, count_phrase_hits
+
+logger = logging.getLogger("vero.youtube")
 
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+SKEPTIC_WORDS = [
+    "fake", "misleading", "clickbait", "lie", "lies", "propaganda",
+    "false", "source", "proof", "debunk", "debunked", "scripted", "misinfo",
+]
+CLICKBAIT_BRACKET_RE = re.compile(r"\[(shocking|exposed|banned|leaked|urgent|exclusive|breaking|100%)\]", re.IGNORECASE)
 
 
 def extract_youtube_video_id(raw_url: str) -> Optional[str]:
@@ -86,74 +99,83 @@ def _calculate_engagement_level(stats: Dict[str, Any]) -> Dict[str, Any]:
     return {"level": level, "like_rate": like_rate, "comment_rate": comment_rate}
 
 
-async def _fetch_youtube_api_data(video_id: str, api_key: str) -> Dict[str, Any]:
-    async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
-        v_resp = await client.get(
-            f"{YOUTUBE_API_BASE}/videos",
+def _is_known_credible_channel(channel_title: str) -> bool:
+    normalized = " ".join(channel_title.lower().strip().split())
+    return normalized in CREDIBLE_YOUTUBE_CHANNELS
+
+
+async def _fetch_channel(client: httpx.AsyncClient, channel_id: str, api_key: str) -> Optional[Dict[str, Any]]:
+    try:
+        c_resp = await client.get(
+            f"{YOUTUBE_API_BASE}/channels",
+            params={"id": channel_id, "part": "snippet,statistics", "key": api_key},
+        )
+        if c_resp.status_code == 200:
+            items = c_resp.json().get("items") or []
+            return items[0] if items else None
+    except httpx.HTTPError as exc:
+        logger.warning("YouTube channel fetch failed: %s", exc)
+    return None
+
+
+async def _fetch_comments(client: httpx.AsyncClient, video_id: str, api_key: str) -> List[Dict[str, Any]]:
+    try:
+        cm_resp = await client.get(
+            f"{YOUTUBE_API_BASE}/commentThreads",
             params={
-                "id": video_id,
-                "part": "snippet,statistics,contentDetails",
+                "videoId": video_id,
+                "part": "snippet",
+                "maxResults": 40,
+                "order": "relevance",
+                "textFormat": "plainText",
                 "key": api_key,
             },
         )
+        if cm_resp.status_code == 200:
+            return cm_resp.json().get("items") or []
+    except httpx.HTTPError as exc:
+        logger.warning("YouTube comment fetch failed: %s", exc)
+    return []
+
+
+async def _fetch_youtube_api_data(video_id: str, api_key: str) -> Dict[str, Any]:
+    timeout = httpx.Timeout(settings.request_timeout, connect=5.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        v_resp = await client.get(
+            f"{YOUTUBE_API_BASE}/videos",
+            params={"id": video_id, "part": "snippet,statistics,contentDetails", "key": api_key},
+        )
         if v_resp.status_code != 200:
             raise ValueError(f"YouTube API returned HTTP {v_resp.status_code}.")
-        v_data = v_resp.json()
-        items = v_data.get("items") or []
+        items = v_resp.json().get("items") or []
         if not items:
             raise ValueError("Video not found, removed, or set to private.")
         video = items[0]
 
         channel_id = video.get("snippet", {}).get("channelId")
-        channel = None
         if channel_id:
-            try:
-                c_resp = await client.get(
-                    f"{YOUTUBE_API_BASE}/channels",
-                    params={
-                        "id": channel_id,
-                        "part": "snippet,statistics",
-                        "key": api_key,
-                    },
-                )
-                if c_resp.status_code == 200:
-                    c_items = c_resp.json().get("items") or []
-                    if c_items:
-                        channel = c_items[0]
-            except httpx.HTTPError:
-                channel = None
-
-        comments = []
-        try:
-            cm_resp = await client.get(
-                f"{YOUTUBE_API_BASE}/commentThreads",
-                params={
-                    "videoId": video_id,
-                    "part": "snippet",
-                    "maxResults": 40,
-                    "order": "relevance",
-                    "textFormat": "plainText",
-                    "key": api_key,
-                },
+            channel, comments = await asyncio.gather(
+                _fetch_channel(client, channel_id, api_key),
+                _fetch_comments(client, video_id, api_key),
             )
-            if cm_resp.status_code == 200:
-                comments = cm_resp.json().get("items") or []
-        except httpx.HTTPError:
-            comments = []
+        else:
+            channel = None
+            comments = await _fetch_comments(client, video_id, api_key)
 
     return {"video": video, "channel": channel, "comments": comments}
 
 
 async def _fetch_oembed_data(video_id: str) -> Dict[str, Any]:
     watch_url = f"https://www.youtube.com/watch?v={video_id}"
-    async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
+    timeout = httpx.Timeout(settings.request_timeout, connect=5.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.get(
             "https://www.youtube.com/oembed",
             params={"url": watch_url, "format": "json"},
         )
         if resp.status_code == 404:
             raise ValueError("Video not found or unavailable.")
-        if resp.status_code == 401 or resp.status_code == 403:
+        if resp.status_code in {401, 403}:
             raise ValueError("Video embedding/metadata is restricted by the uploader.")
         resp.raise_for_status()
         return resp.json()
@@ -171,7 +193,6 @@ def _analyze_comments(comments: List[Dict[str, Any]]) -> Dict[str, Any]:
         }
 
     pos = neu = neg = skepticism = 0
-    skeptic_words = ("fake", "misleading", "clickbait", "lie", "lies", "propaganda", "false", "source", "proof", "debunk")
     samples = []
 
     for item in comments:
@@ -192,8 +213,8 @@ def _analyze_comments(comments: List[Dict[str, Any]]) -> Dict[str, Any]:
         else:
             neu += 1
 
-        lower = text.lower()
-        if any(w in lower for w in skeptic_words):
+        # Whole-word boundary check avoids false positives like "resource" matching "source"
+        if count_phrase_hits(text.lower(), SKEPTIC_WORDS):
             skepticism += 1
 
         if len(samples) < 5:
@@ -305,16 +326,28 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
     combined_text = f"{title}\n\n{description}".strip()
     nlp = analyze_text_signals(combined_text)
     engagement = _calculate_engagement_level(stats)
+    known_credible = _is_known_credible_channel(channel_title)
+    has_clickbait_bracket = bool(CLICKBAIT_BRACKET_RE.search(title))
 
     factors: List[ScoreFactor] = []
 
-    if nlp["sensational_score"] >= 50:
+    if known_credible:
+        factors.append(
+            ScoreFactor(
+                name="Recognized News / Official Channel",
+                impact=16,
+                status="positive",
+                description=f"'{channel_title}' matches a recognized news, fact-check, or official channel.",
+            )
+        )
+
+    if nlp["sensational_score"] >= 50 or has_clickbait_bracket:
         factors.append(
             ScoreFactor(
                 name="Title / Description Clickbait",
                 impact=-18,
                 status="negative",
-                description="High sensationalism, urgency, or ALL-CAPS wording in title/description.",
+                description="High sensationalism, clickbait tags, urgency, or ALL-CAPS wording in title/description.",
             )
         )
     elif nlp["sensational_score"] >= 20:
@@ -342,16 +375,16 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
                 factors.append(
                     ScoreFactor(
                         name="Established Channel",
-                        impact=12,
+                        impact=10,
                         status="positive",
-                        description=f"Channel has {channel_subs:,} subscribers (note: popularity alone doesn't guarantee accuracy).",
+                        description=f"Channel has {channel_subs:,} subscribers (popularity alone doesn't guarantee accuracy).",
                     )
                 )
             elif channel_subs >= 50_000:
                 factors.append(
                     ScoreFactor(
                         name="Established Channel",
-                        impact=6,
+                        impact=5,
                         status="neutral",
                         description=f"Channel has {channel_subs:,} subscribers.",
                     )
@@ -406,10 +439,13 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
             )
         )
 
-    credibility = build_credibility(55, factors)
-
     fc_links = build_fact_check_links(title, prioritize_indian=bool(nlp["indian_context"]))
     fc_matches = await search_google_fact_check(title)
+    fc_factor = evaluate_fact_check_matches(fc_matches)
+    if fc_factor:
+        factors.append(fc_factor)
+
+    credibility = build_credibility(55, factors)
 
     recommendations = [
         "Check whether the video description links to primary sources (official reports, studies, or raw footage).",
@@ -436,6 +472,7 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
             "channel_url": channel_url,
             "channel_subscribers": channel_subs,
             "channel_video_count": channel_videos,
+            "known_credible_channel": known_credible,
             "published_at": published_at,
             "duration": duration,
             "statistics": {
@@ -447,6 +484,7 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
             "content_analysis": {
                 "topics": nlp["topics"],
                 "claims": nlp["claims"],
+                "manipulation_tactics": nlp["manipulation_tactics"],
                 "sensational_score": nlp["sensational_score"],
                 "bias_label": nlp["bias_label"],
                 "description_preview": (description[:350] + "...") if len(description) > 350 else description,
