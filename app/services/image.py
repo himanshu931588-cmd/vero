@@ -1,10 +1,12 @@
-"""Real image forensics (Pillow metadata, ELA, perceptual hash) & optional OCR."""
+"""Image forensics (magic bytes, EXIF, C2PA scan, block-grid ELA, dHash, optional OCR)."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import shutil
+import statistics
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote_plus
 
@@ -13,10 +15,22 @@ from PIL import ExifTags, Image, ImageChops, ImageStat, UnidentifiedImageError
 
 from app.config import settings
 from app.schemas import ScoreFactor
-from app.services.factcheck import build_fact_check_links, search_google_fact_check
+from app.services.factcheck import (
+    build_fact_check_links,
+    evaluate_fact_check_matches,
+    search_google_fact_check,
+)
 from app.services.scoring import build_credibility
-from app.services.security import UnsafeUrlError, normalize_and_validate_url, safe_fetch_bytes
+from app.services.security import (
+    UnsafeUrlError,
+    normalize_and_validate_url,
+    safe_fetch_bytes,
+    sniff_image_magic,
+)
 from app.services.text_nlp import analyze_text_signals
+
+# Guard against decompression bombs globally
+Image.MAX_IMAGE_PIXELS = settings.max_image_pixels
 
 EDITING_SOFTWARE_TOKENS = (
     "photoshop", "gimp", "canva", "pixlr", "lightroom", "snapseed", "picsart",
@@ -27,6 +41,13 @@ EDITING_SOFTWARE_TOKENS = (
 AI_GENERATOR_TOKENS = (
     "midjourney", "dall-e", "dalle", "stable diffusion", "firefly", "ideogram",
     "flux", "comfyui", "automatic1111", "imagen", "ai generated", "synthid",
+)
+
+PROVENANCE_BYTE_MARKERS = (
+    b"c2pa",
+    b"jumb",
+    b"caBX",
+    b"synthid",
 )
 
 
@@ -50,6 +71,18 @@ def _compute_dhash(img: Image.Image, hash_size: int = 8) -> str:
     return f"{value:0{hash_size * hash_size // 4}x}"
 
 
+def _scan_raw_provenance_markers(raw_bytes: bytes) -> Dict[str, Any]:
+    """Scan image binary header/tail for C2PA Content Credentials or AI provenance tags."""
+    # Scan head (256 KB) and tail (128 KB) where JPEG/PNG metadata chunks usually live
+    sample = (raw_bytes[:262144] + raw_bytes[-131072:]).lower() if len(raw_bytes) > 393216 else raw_bytes.lower()
+    markers_found = [m.decode("ascii") for m in PROVENANCE_BYTE_MARKERS if m.lower() in sample]
+    has_c2pa = any(m in {"c2pa", "jumb", "cabx"} for m in [x.lower() for x in markers_found])
+    return {
+        "has_c2pa_credentials": has_c2pa,
+        "markers_found": sorted(set(markers_found)),
+    }
+
+
 def _extract_exif(img: Image.Image) -> Dict[str, Any]:
     """Extract safe, readable EXIF metadata tags and check for editing/AI software."""
     tags: Dict[str, str] = {}
@@ -70,7 +103,12 @@ def _extract_exif(img: Image.Image) -> Dict[str, Any]:
                     tags[name] = text_val
 
     # Also check PNG text chunks (where Stable Diffusion / ComfyUI / Photoshop store parameters)
-    info_text_parts = [str(v) for k, v in (img.info or {}).items() if isinstance(v, (str, bytes)) and k.lower() in {"software", "parameters", "prompt", "comment", "description", "author", "creator"}]
+    info_text_parts = [
+        str(v)
+        for k, v in (img.info or {}).items()
+        if isinstance(v, (str, bytes))
+        and k.lower() in {"software", "parameters", "prompt", "comment", "description", "author", "creator"}
+    ]
     combined_meta = (" ".join(tags.values()) + " " + " ".join(info_text_parts)).lower()
 
     for token in EDITING_SOFTWARE_TOKENS:
@@ -80,12 +118,18 @@ def _extract_exif(img: Image.Image) -> Dict[str, Any]:
         if token in combined_meta:
             ai_flags.append(token)
 
+    date_original = tags.get("DateTimeOriginal")
+    date_modified = tags.get("DateTime")
+    timestamp_modified = bool(date_original and date_modified and date_original != date_modified)
+
     return {
         "has_exif": bool(tags),
         "camera_make": tags.get("Make"),
         "camera_model": tags.get("Model"),
         "software": tags.get("Software"),
-        "captured_at": tags.get("DateTimeOriginal") or tags.get("DateTime"),
+        "captured_at": date_original or date_modified,
+        "modified_at": date_modified if timestamp_modified else None,
+        "timestamp_modified": timestamp_modified,
         "tags_found": tags,
         "editing_software_detected": sorted(set(software_flags)),
         "ai_metadata_detected": sorted(set(ai_flags)),
@@ -93,9 +137,8 @@ def _extract_exif(img: Image.Image) -> Dict[str, Any]:
 
 
 def _compute_ela(img: Image.Image, quality: int = 90) -> Dict[str, Any]:
-    """Perform Error Level Analysis (ELA) to detect uneven JPEG recompression regions."""
+    """Perform Error Level Analysis (ELA) with 8x8 block-grid hotspot variance."""
     rgb = img.convert("RGB")
-    # Limit resolution so analysis stays fast even on large uploads
     if max(rgb.size) > 1200:
         rgb.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
 
@@ -110,10 +153,27 @@ def _compute_ela(img: Image.Image, quality: int = 90) -> Dict[str, Any]:
     stddev_error = round(sum(stat.stddev) / 3.0, 2)
     max_channel = max(extrema[1] for extrema in diff.getextrema())
 
-    if stddev_error >= 9.0 or mean_error >= 8.5:
+    # 8x8 block-grid hotspot analysis catches localized splices/pasted text boxes
+    w, h = diff.size
+    block_means: List[float] = []
+    grid = 8
+    if w >= 64 and h >= 64:
+        bw = w // grid
+        bh = h // grid
+        for gy in range(grid):
+            for gx in range(grid):
+                crop = diff.crop((gx * bw, gy * bh, (gx + 1) * bw, (gy + 1) * bh))
+                c_stat = ImageStat.Stat(crop)
+                block_means.append(sum(c_stat.mean) / 3.0)
+
+    median_block = round(statistics.median(block_means), 2) if block_means else mean_error
+    max_block = round(max(block_means), 2) if block_means else mean_error
+    hotspot_ratio = round(max_block / max(median_block, 0.5), 2) if block_means else 1.0
+
+    if stddev_error >= 9.0 or mean_error >= 8.5 or (hotspot_ratio >= 4.5 and max_block >= 8.0):
         risk = "Elevated"
         note = "Significant compression variance detected — image may contain spliced, overlaid, or heavily re-edited regions."
-    elif stddev_error >= 4.5 or mean_error >= 4.0:
+    elif stddev_error >= 4.5 or mean_error >= 4.0 or (hotspot_ratio >= 2.8 and max_block >= 4.5):
         risk = "Moderate"
         note = "Moderate compression difference — common in memes, social-media resaves, or lightly edited images."
     else:
@@ -124,10 +184,21 @@ def _compute_ela(img: Image.Image, quality: int = 90) -> Dict[str, Any]:
         "mean_error": mean_error,
         "stddev_error": stddev_error,
         "max_diff": max_channel,
+        "median_block_error": median_block,
+        "max_block_error": max_block,
+        "hotspot_ratio": hotspot_ratio,
         "risk_level": risk,
         "note": note,
         "caveat": "ELA is a heuristic signal, not definitive proof of manipulation. Screenshots and PNG graphics often show elevated values.",
     }
+
+
+def _detect_screenshot_hint(width: int, height: int, img_format: str) -> bool:
+    if width <= 0 or height <= 0:
+        return False
+    ratio = height / width
+    is_tall_phone = 1.9 <= ratio <= 2.4 and 600 <= width <= 1440
+    return is_tall_phone and img_format.upper() == "PNG"
 
 
 def _run_ocr(img: Image.Image) -> Dict[str, Any]:
@@ -168,6 +239,47 @@ def _run_ocr(img: Image.Image) -> Dict[str, Any]:
         }
 
 
+def _process_image_sync(image_bytes: bytes) -> Dict[str, Any]:
+    """Run CPU-bound Pillow inspection, ELA, provenance scan, and OCR in a worker thread."""
+    if sniff_image_magic(image_bytes) is None:
+        raise ValueError("File signature does not match a supported image format (JPG, PNG, GIF, WEBP, BMP, TIFF).")
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            w, h = img.size
+            if w * h > settings.max_image_pixels:
+                raise ValueError(
+                    f"Image resolution ({w}×{h}) exceeds maximum allowed pixel count."
+                )
+            img.load()
+            img_format = img.format or "Unknown"
+            width, height = img.size
+            mode = img.mode
+            dhash = _compute_dhash(img)
+            exif_info = _extract_exif(img)
+            ela_info = _compute_ela(img)
+            ocr_info = _run_ocr(img)
+            provenance = _scan_raw_provenance_markers(image_bytes)
+            is_screenshot_like = _detect_screenshot_hint(width, height, img_format)
+    except Image.DecompressionBombError as exc:
+        raise ValueError("Image rejected due to unsafe pixel dimensions (decompression bomb protection).") from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Uploaded file is not a valid or supported image.") from exc
+
+    return {
+        "img_format": img_format,
+        "width": width,
+        "height": height,
+        "mode": mode,
+        "dhash": dhash,
+        "exif_info": exif_info,
+        "ela_info": ela_info,
+        "ocr_info": ocr_info,
+        "provenance": provenance,
+        "is_screenshot_like": is_screenshot_like,
+    }
+
+
 def _build_reverse_search_links(image_url: Optional[str]) -> List[Dict[str, str]]:
     links = [
         {"name": "Google Lens", "url": "https://lens.google.com/"},
@@ -191,6 +303,7 @@ async def analyze_image_bytes(
     source_type: str = "File Upload",
     source_url: Optional[str] = None,
     caption: Optional[str] = None,
+    similar_matches: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Run real forensic analysis, optional OCR, and caption claim checks on image bytes."""
     if not image_bytes:
@@ -201,19 +314,18 @@ async def analyze_image_bytes(
         )
 
     sha256_hash = hashlib.sha256(image_bytes).hexdigest()
+    processed = await asyncio.to_thread(_process_image_sync, image_bytes)
 
-    try:
-        with Image.open(io.BytesIO(image_bytes)) as img:
-            img.load()
-            img_format = img.format or "Unknown"
-            width, height = img.size
-            mode = img.mode
-            dhash = _compute_dhash(img)
-            exif_info = _extract_exif(img)
-            ela_info = _compute_ela(img)
-            ocr_info = _run_ocr(img)
-    except (UnidentifiedImageError, OSError) as exc:
-        raise ValueError("Uploaded file is not a valid or supported image.") from exc
+    img_format = processed["img_format"]
+    width = processed["width"]
+    height = processed["height"]
+    mode = processed["mode"]
+    dhash = processed["dhash"]
+    exif_info = processed["exif_info"]
+    ela_info = processed["ela_info"]
+    ocr_info = processed["ocr_info"]
+    provenance = processed["provenance"]
+    is_screenshot_like = processed["is_screenshot_like"]
 
     # Combine OCR text with any user-provided caption for NLP claim check
     combined_text = "\n".join(part.strip() for part in [ocr_info["extracted_text"], caption or ""] if part and part.strip())
@@ -258,6 +370,26 @@ async def analyze_image_bytes(
             )
         )
 
+    if exif_info.get("timestamp_modified"):
+        factors.append(
+            ScoreFactor(
+                name="EXIF Timestamp Mismatch",
+                impact=-6,
+                status="warning",
+                description=f"Original capture date ({exif_info['captured_at']}) differs from modified date ({exif_info['modified_at']}).",
+            )
+        )
+
+    if provenance["has_c2pa_credentials"]:
+        factors.append(
+            ScoreFactor(
+                name="Content Credentials (C2PA)",
+                impact=4,
+                status="neutral",
+                description="Contains C2PA/JUMBF provenance markers — inspect credentials to verify origin or AI disclosure.",
+            )
+        )
+
     if ela_info["risk_level"] == "Elevated":
         factors.append(
             ScoreFactor(
@@ -296,6 +428,17 @@ async def analyze_image_bytes(
             )
         )
 
+    if similar_matches:
+        top = similar_matches[0]
+        factors.append(
+            ScoreFactor(
+                name="Previously Analyzed Image",
+                impact=-6 if top["credibility_score"] < 50 else 0,
+                status="warning" if top["credibility_score"] < 50 else "neutral",
+                description=f"Matches record #{top['id']} ({top['match_type']}, distance {top['hamming_distance']}).",
+            )
+        )
+
     if text_analysis:
         if text_analysis["sensational_score"] >= 50:
             factors.append(
@@ -316,16 +459,21 @@ async def analyze_image_bytes(
                 )
             )
 
-    credibility = build_credibility(60, factors)
-
     query_text = combined_text[:120] if combined_text else filename
     fc_links = build_fact_check_links(query_text, prioritize_indian=True)
     fc_matches = await search_google_fact_check(query_text) if combined_text else []
+    fc_factor = evaluate_fact_check_matches(fc_matches)
+    if fc_factor:
+        factors.append(fc_factor)
+
+    credibility = build_credibility(60, factors)
 
     recommendations = [
         "Use the reverse image search links below (Google Lens, TinEye, Yandex) to see where and when this image first appeared online.",
         "Watch for out-of-context photos — old event images are often reused with new captions.",
     ]
+    if is_screenshot_like:
+        recommendations.append("Dimensions match a mobile screenshot — verify the original source app or website directly.")
     if not ocr_info["available"]:
         recommendations.append("Tip: Enter text visible on the meme/screenshot into the optional caption field to run claim analysis on it.")
 
@@ -354,10 +502,13 @@ async def analyze_image_bytes(
                 "size_kb": round(len(image_bytes) / 1024, 1),
                 "sha256": sha256_hash,
                 "perceptual_dhash": dhash,
+                "screenshot_like": is_screenshot_like,
             },
             "exif_metadata": exif_info,
+            "provenance": provenance,
             "ela_forensics": ela_info,
             "ocr": ocr_info,
+            "similar_matches": similar_matches or [],
             "caption_analysis": (
                 {
                     "text": combined_text[:500],
@@ -379,7 +530,11 @@ async def analyze_image_bytes(
     }
 
 
-async def analyze_image_url(raw_url: str, caption: Optional[str] = None) -> Dict[str, Any]:
+async def analyze_image_url(
+    raw_url: str,
+    caption: Optional[str] = None,
+    similar_lookup: Any = None,
+) -> Dict[str, Any]:
     """Safely download a public image URL (supports CDN URLs with query params) and analyze it."""
     validated_url = normalize_and_validate_url(raw_url)
     try:
