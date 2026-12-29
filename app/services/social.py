@@ -1,4 +1,4 @@
-"""WhatsApp forward & social media misinformation detection."""
+"""WhatsApp forward, scam/phishing, & social media misinformation detection."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from app.schemas import ScoreFactor
 from app.services.factcheck import (
     build_fact_check_links,
+    evaluate_fact_check_matches,
     lookup_domain_reputation,
     search_google_fact_check,
 )
@@ -19,12 +20,14 @@ URGENCY_PATTERNS = [
     "urgent", "breaking", "immediately", "quickly", "emergency", "alert",
     "right now", "tonight", "midnight", "last chance", "limited time",
     "hurry", "before it is deleted", "before deleted", "act fast", "turant", "jaldi",
+    "within 24 hours", "expires today",
 ]
 
 SHARE_PATTERNS = [
     "forward", "forwarded", "share", "send to", "spread", "tell everyone",
     "all groups", "maximum groups", "10 groups", "5 groups", "save everyone",
     "inform all", "copy paste", "share karo", "forward karo", "sabko bhejo",
+    "forwarded as received",
 ]
 
 HOAX_PATTERNS = [
@@ -37,19 +40,27 @@ HOAX_PATTERNS = [
     "conspiracy", "hoax", "chip in 2000", "gps chip", "5g causes",
 ]
 
+FINANCIAL_SCAM_PATTERNS = [
+    "share otp", "enter otp", "upi pin", "kyc update", "kyc expired", "kyc suspended",
+    "bank account blocked", "electricity bill", "power will be cut", "customs duty",
+    "parcel held", "work from home", "daily income", "guaranteed return",
+    "double your money", "install anydesk", "teamviewer", "refund link",
+    "sim will be blocked", "pan card blocked",
+]
+
 SHORTENER_DOMAINS = {
     "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "shorturl.at",
-    "is.gd", "rb.gy", "cutt.ly", "tiny.cc",
+    "is.gd", "rb.gy", "cutt.ly", "tiny.cc", "t.ly", "rebrand.ly",
 }
 
 SUSPICIOUS_URL_TOKENS = {
     "free-", "bonus", "claim", "reward", "gift", "recharge", "subsidy", "yojana-",
-    "lottery", "win-", "verify-account",
+    "lottery", "win-", "verify-account", "kyc-", "upi-", "refund-", "login-",
 }
 
 
 async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
-    """Analyze a WhatsApp forward or social media post for misinformation patterns."""
+    """Analyze a WhatsApp forward or social media post for misinformation and scam patterns."""
     text = content.strip()
     if len(text) < 5:
         raise ValueError("Please provide more text to analyze.")
@@ -60,14 +71,17 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
     urgency_hits = count_phrase_hits(text_lower, URGENCY_PATTERNS)
     share_hits = count_phrase_hits(text_lower, SHARE_PATTERNS)
     hoax_hits = count_phrase_hits(text_lower, HOAX_PATTERNS)
+    scam_hits = count_phrase_hits(text_lower, FINANCIAL_SCAM_PATTERNS)
 
-    # Check emojis commonly used in viral forwards (warning sirens, fingers pointing, checkmarks)
+    # Check emojis commonly used in viral forwards
     alert_emojis = len(re.findall(r"[🚨⚠️❗‼️🔴📢👉👇🔥💯]+", text))
 
-    # URL analysis
+    # URL analysis (never auto-fetches untrusted spam links to prevent tracking/SSRF)
     suspicious_links: List[Dict[str, str]] = []
     shortened_links: List[str] = []
     trusted_links: List[str] = []
+    lookalike_links: List[Dict[str, str]] = []
+
     for url in nlp["embedded_urls"]:
         host = (urlparse(url).hostname or "").lower().removeprefix("www.")
         if not host:
@@ -75,10 +89,26 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
         if host in SHORTENER_DOMAINS:
             shortened_links.append(url)
         rep = lookup_domain_reputation(host)
-        if rep["credibility_rating"] == "High":
+        if rep.get("impersonated_domain"):
+            lookalike_links.append(
+                {
+                    "url": url,
+                    "impersonated": str(rep["impersonated_domain"]),
+                    "warning": str(rep.get("lookalike_warning") or "Possible impersonation link"),
+                }
+            )
+            suspicious_links.append({"url": url, "reason": str(rep.get("lookalike_warning") or "Impersonation domain")})
+        elif rep["credibility_rating"] == "High":
             trusted_links.append(host)
         elif rep["credibility_rating"] == "Low" or any(tok in url.lower() for tok in SUSPICIOUS_URL_TOKENS):
-            suspicious_links.append({"url": url, "reason": rep["verification_status"] if rep["credibility_rating"] == "Low" else "Suspicious promo/phishing keyword in link"})
+            suspicious_links.append(
+                {
+                    "url": url,
+                    "reason": rep["verification_status"]
+                    if rep["credibility_rating"] == "Low"
+                    else "Suspicious promo/phishing keyword in link",
+                }
+            )
 
     # Chain-message detection
     characteristics: List[str] = []
@@ -95,6 +125,10 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
         chain_confidence += min(45, len(hoax_hits) * 20)
         characteristics.append("Matches known viral hoax, scam, or myth phrases")
 
+    if scam_hits:
+        chain_confidence += min(45, len(scam_hits) * 22)
+        characteristics.append("Matches financial, OTP, KYC, or utility-disconnection scam patterns")
+
     if re.search(r"(share|forward|send).{0,25}(\d+|all|every|maximum)\s*(group|friend|people|contact)", text_lower):
         chain_confidence += 25
         characteristics.append("Uses classic chain-quota forwarding instruction")
@@ -107,7 +141,10 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
         chain_confidence += 12
         characteristics.append("Excessive ALL-CAPS or exclamation marks")
 
-    if suspicious_links:
+    if lookalike_links:
+        chain_confidence += 30
+        characteristics.append("Contains a lookalike/impersonation phishing link")
+    elif suspicious_links:
         chain_confidence += 20
         characteristics.append("Contains questionable or phishing-style links")
 
@@ -124,7 +161,9 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
     else:
         risk_level = "Low"
 
-    if is_chain:
+    if scam_hits or lookalike_links:
+        pattern_type = "Financial / Phishing Scam Pattern"
+    elif is_chain:
         pattern_type = "Chain Message / Hoax Pattern" if content_type == "whatsapp" else "Viral Misinfo Pattern"
     elif len(share_hits) >= 1 or len(urgency_hits) >= 2:
         pattern_type = "High-Urgency Viral Content"
@@ -162,7 +201,26 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
             )
         )
 
-    if suspicious_links:
+    if scam_hits:
+        factors.append(
+            ScoreFactor(
+                name="Financial / KYC Scam Risk",
+                impact=-min(32, len(scam_hits) * 16),
+                status="negative",
+                description=f"High-risk phishing/scam cues detected: {', '.join(scam_hits[:3])}.",
+            )
+        )
+
+    if lookalike_links:
+        factors.append(
+            ScoreFactor(
+                name="Lookalike Phishing Link",
+                impact=-28,
+                status="negative",
+                description=f"Link appears to impersonate '{lookalike_links[0]['impersonated']}'. Do NOT click.",
+            )
+        )
+    elif suspicious_links:
         factors.append(
             ScoreFactor(
                 name="Suspicious Links",
@@ -186,11 +244,11 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
                 name="Trusted Source Links",
                 impact=18,
                 status="positive",
-                description=f"Links to recognized credible domain(s): {', '.join(set(trusted_links))}.",
+                description=f"Links to recognized credible domain(s): {', '.join(sorted(set(trusted_links)))}.",
             )
         )
 
-    if nlp["attribution_hits"] and not hoax_hits:
+    if nlp["attribution_hits"] and not hoax_hits and not scam_hits:
         factors.append(
             ScoreFactor(
                 name="Attribution Present",
@@ -219,14 +277,20 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
             )
         )
 
-    # Start slightly higher for normal posts with no red flags
-    base_score = 62
-    credibility = build_credibility(base_score, factors)
-
     fc_links = build_fact_check_links(text, prioritize_indian=True)
     fc_matches = await search_google_fact_check(text)
+    fc_factor = evaluate_fact_check_matches(fc_matches)
+    if fc_factor:
+        factors.append(fc_factor)
 
-    if credibility.score >= 75:
+    credibility = build_credibility(62, factors)
+
+    if scam_hits or lookalike_links:
+        recommendations = [
+            "STOP: Do NOT click links, share OTP/UPI PIN, or install remote-access apps.",
+            "Report suspected financial cyber fraud immediately via the official portal (cybercrime.gov.in / 1930 in India).",
+        ]
+    elif credibility.score >= 75:
         recommendations = ["No strong hoax indicators found, though double-check key facts before forwarding widely."]
     elif credibility.score >= 50:
         recommendations = [
@@ -262,6 +326,8 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
                 "share_matches": share_hits,
                 "hoax_keywords": len(hoax_hits),
                 "hoax_matches": hoax_hits,
+                "scam_keywords": len(scam_hits),
+                "scam_matches": scam_hits,
                 "alert_emojis": alert_emojis,
             },
             "chain_analysis": {
@@ -274,10 +340,13 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
                 "total_urls": len(nlp["embedded_urls"]),
                 "trusted_domains": sorted(set(trusted_links)),
                 "shortened_urls": shortened_links,
+                "lookalike_links": lookalike_links,
                 "suspicious_links": suspicious_links,
             },
+            "manipulation_tactics": nlp["manipulation_tactics"],
             "topics": nlp["topics"],
             "claims": nlp["claims"],
+            "claims_detailed": nlp["claims_detailed"],
             "sentiment": nlp["sentiment"],
         },
         "recommendations": recommendations,
