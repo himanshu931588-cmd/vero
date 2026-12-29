@@ -1,0 +1,626 @@
+/* ==========================================================================
+   Vero — Enchanted 3D Fairytale Theme & Animations
+   Pure CSS 3D (perspective + preserve-3d) · Zero external dependencies
+   ========================================================================== */
+
+:root {
+  /* Golden Storybook Dawn (Light Mode) */
+  --fairy-font-display: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --bg: #fdf6f9;
+  --bg-alt: rgba(255, 246, 251, 0.72);
+  --surface: rgba(255, 252, 254, 0.78);
+  --surface-subtle: rgba(249, 238, 252, 0.72);
+  --text: #2a1746;
+  --text-secondary: #624a7e;
+  --primary: #8f3fa8;
+  --primary-hover: #732d8b;
+  --primary-soft: rgba(143, 63, 168, 0.12);
+  --fairy-gold: #c98a1f;
+  --fairy-rose: #d96b9d;
+  --fairy-mint: #2c9f9e;
+  --fairy-glow: rgba(201, 138, 31, 0.28);
+  --fairy-card-border: rgba(143, 63, 168, 0.22);
+  --fairy-card-highlight: rgba(255, 255, 255, 0.85);
+  --fairy-sky-grad: radial-gradient(circle at 18% 12%, #ffe9d6 0%, transparent 45%),
+                    radial-gradient(circle at 82% 18%, #f1d9ff 0%, transparent 48%),
+                    radial-gradient(circle at 52% 85%, #d6f4f7 0%, transparent 55%),
+                    linear-gradient(160deg, #fff8f2 0%, #f7ebff 48%, #e9f5ff 100%);
+  --fairy-hill-1: rgba(196, 152, 224, 0.36);
+  --fairy-hill-2: rgba(145, 102, 189, 0.32);
+  --fairy-castle: #5a377d;
+  --border: rgba(98, 60, 132, 0.16);
+  --border-strong: rgba(143, 63, 168, 0.34);
+  --shadow-sm: 0 4px 14px rgba(84, 42, 118, 0.08);
+  --shadow-md: 0 12px 32px rgba(84, 42, 118, 0.14);
+  --shadow-lg: 0 24px 60px rgba(84, 42, 118, 0.2);
+}
+
+[data-theme="dark"] {
+  /* Enchanted Twilight (Dark Mode) */
+  --bg: #0f0824;
+  --bg-alt: rgba(24, 14, 52, 0.62);
+  --surface: rgba(31, 19, 64, 0.68);
+  --surface-subtle: rgba(22, 13, 48, 0.72);
+  --text: #faf2ff;
+  --text-secondary: #c5b4df;
+  --primary: #e8b85c;
+  --primary-hover: #f7cf7f;
+  --primary-soft: rgba(232, 184, 92, 0.16);
+  --fairy-gold: #f6d27a;
+  --fairy-rose: #f39ac5;
+  --fairy-mint: #74e8d8;
+  --fairy-glow: rgba(246, 210, 122, 0.34);
+  --fairy-card-border: rgba(246, 210, 122, 0.24);
+  --fairy-card-highlight: rgba(246, 210, 122, 0.18);
+  --fairy-sky-grad: radial-gradient(circle at 20% 10%, rgba(164, 88, 224, 0.38) 0%, transparent 45%),
+                    radial-gradient(circle at 82% 16%, rgba(243, 154, 197, 0.25) 0%, transparent 42%),
+                    radial-gradient(circle at 50% 80%, rgba(56, 179, 190, 0.22) 0%, transparent 55%),
+                    linear-gradient(165deg, #0b061d 0%, #1a0f3b 48%, #0c1f3d 100%);
+  --fairy-hill-1: rgba(64, 37, 118, 0.58);
+  --fairy-hill-2: rgba(29, 16, 62, 0.85);
+  --fairy-castle: #0e0723;
+  --border: rgba(235, 210, 255, 0.14);
+  --border-strong: rgba(246, 210, 122, 0.38);
+  --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 14px 38px rgba(4, 1, 18, 0.56);
+  --shadow-lg: 0 28px 70px rgba(2, 0, 14, 0.72);
+}
+
+/* ---------- Full-Viewport Enchanted Sky & Aurora ---------- */
+
+html {
+  background: var(--bg);
+}
+
+body {
+  background: var(--fairy-sky-grad);
+  background-attachment: fixed;
+  position: relative;
+  overflow-x: hidden;
+}
+
+#fairy-sky {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.fairy-aurora {
+  position: fixed;
+  inset: -20%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.65;
+  background:
+    radial-gradient(ellipse 40% 24% at 25% 30%, rgba(243, 154, 197, 0.28), transparent 70%),
+    radial-gradient(ellipse 45% 26% at 78% 22%, rgba(116, 232, 216, 0.24), transparent 70%),
+    radial-gradient(ellipse 42% 28% at 55% 70%, rgba(246, 210, 122, 0.18), transparent 72%);
+  filter: blur(44px);
+  animation: auroraDrift 22s ease-in-out infinite alternate;
+}
+
+@keyframes auroraDrift {
+  0%   { transform: translate3d(-3%, -2%, 0) rotate(-3deg) scale(1); }
+  50%  { transform: translate3d(3%, 2%, 0) rotate(2deg) scale(1.06); }
+  100% { transform: translate3d(-2%, 4%, 0) rotate(4deg) scale(1.02); }
+}
+
+/* Lift all content cleanly above canvas & aurora */
+nav, section, footer {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- Storybook Typography ---------- */
+
+h1, h2, h3, .nav-brand .brand-text {
+  font-family: var(--fairy-font-display);
+  letter-spacing: 0.01em;
+}
+
+h1 {
+  font-size: clamp(2.2rem, 4.4vw, 3.6rem) !important;
+  line-height: 1.12;
+  background: linear-gradient(125deg, var(--text) 10%, var(--fairy-gold) 52%, var(--fairy-rose) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 24px var(--fairy-glow));
+}
+
+h2 {
+  font-size: clamp(1.75rem, 3vw, 2.45rem);
+  position: relative;
+  display: inline-block;
+}
+
+.section .container > h2::after,
+.analysis-header h2::after {
+  content: "✦";
+  display: inline-block;
+  margin-left: 10px;
+  font-size: 0.65em;
+  color: var(--fairy-gold);
+  vertical-align: middle;
+  animation: sparklePulse 3.2s ease-in-out infinite;
+}
+
+@keyframes sparklePulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.9) rotate(0deg); }
+  50%      { opacity: 1; transform: scale(1.2) rotate(20deg); }
+}
+
+/* ---------- Glassmorphic Navbar ---------- */
+
+.navbar {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--fairy-card-border) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  box-shadow: 0 8px 32px rgba(15, 6, 36, 0.16);
+}
+
+.brand-mark {
+  display: inline-block;
+  animation: gentleFloat 4.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px var(--fairy-glow));
+}
+
+.brand-badge {
+  background: linear-gradient(135deg, var(--fairy-gold), var(--fairy-rose)) !important;
+  color: #1c0f36 !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 14px var(--fairy-glow);
+}
+
+.nav-link {
+  position: relative;
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  width: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--fairy-gold), var(--fairy-rose));
+  transition: width 260ms ease;
+}
+
+.nav-link:hover::after {
+  width: 100%;
+}
+
+/* ---------- Hero Section & 3D Fairytale Stage ---------- */
+
+.hero {
+  position: relative;
+  padding: 54px 0 96px !important;
+  overflow: hidden;
+  perspective: 1400px;
+}
+
+.hero .eyebrow {
+  background: linear-gradient(135deg, var(--primary-soft), rgba(243, 154, 197, 0.16));
+  border: 1px solid var(--fairy-card-border);
+  backdrop-filter: blur(10px);
+  color: var(--fairy-gold);
+  box-shadow: 0 0 22px var(--fairy-glow);
+}
+
+[data-theme="light"] .hero .eyebrow,
+:root:not([data-theme="dark"]) .hero .eyebrow {
+  color: #7c2d96;
+}
+
+.fairy-stage {
+  position: relative;
+  width: 100%;
+  min-height: 290px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+  transform-style: preserve-3d;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.fairy-orb-halo {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--fairy-glow) 0%, rgba(243, 154, 197, 0.22) 42%, transparent 72%);
+  filter: blur(12px);
+  transform: translateZ(-40px);
+  animation: haloBreath 5s ease-in-out infinite;
+}
+
+@keyframes haloBreath {
+  0%, 100% { transform: translateZ(-40px) scale(0.94); opacity: 0.72; }
+  50%      { transform: translateZ(-40px) scale(1.1); opacity: 1; }
+}
+
+.fairy-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.5px solid var(--fairy-gold);
+  transform-style: preserve-3d;
+  box-shadow: 0 0 18px var(--fairy-glow), inset 0 0 18px var(--fairy-glow);
+  pointer-events: none;
+}
+
+.fairy-ring--outer {
+  width: 244px;
+  height: 244px;
+  border-color: rgba(246, 210, 122, 0.58);
+  animation: ringSpinOuter 18s linear infinite;
+}
+
+.fairy-ring--mid {
+  width: 196px;
+  height: 196px;
+  border-style: dashed;
+  border-color: rgba(243, 154, 197, 0.65);
+  animation: ringSpinMid 13s linear infinite reverse;
+}
+
+.fairy-ring--inner {
+  width: 148px;
+  height: 148px;
+  border-color: rgba(116, 232, 216, 0.62);
+  animation: ringSpinInner 10s linear infinite;
+}
+
+.ring-gem {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, var(--fairy-gold));
+  box-shadow: 0 0 14px var(--fairy-gold), 0 0 28px var(--fairy-rose);
+}
+
+@keyframes ringSpinOuter {
+  from { transform: rotateX(68deg) rotateY(14deg) rotateZ(0deg); }
+  to   { transform: rotateX(68deg) rotateY(14deg) rotateZ(360deg); }
+}
+
+@keyframes ringSpinMid {
+  from { transform: rotateX(58deg) rotateY(-28deg) rotateZ(0deg); }
+  to   { transform: rotateX(58deg) rotateY(-28deg) rotateZ(360deg); }
+}
+
+@keyframes ringSpinInner {
+  from { transform: rotateX(75deg) rotateY(32deg) rotateZ(0deg); }
+  to   { transform: rotateX(75deg) rotateY(32deg) rotateZ(360deg); }
+}
+
+/* Floating 3D Crystal Castle / Citadel */
+.fairy-crystal-core {
+  position: relative;
+  width: 170px;
+  height: 210px;
+  transform: translateZ(48px);
+  animation: gentleFloat 5.5s ease-in-out infinite;
+  filter: drop-shadow(0 18px 28px rgba(10, 2, 30, 0.45)) drop-shadow(0 0 24px var(--fairy-glow));
+}
+
+.fairy-crystal-core svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lantern-orb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff8dc, #f6c453 60%, rgba(246, 196, 83, 0) 100%);
+  box-shadow: 0 0 18px #f6d27a, 0 0 36px rgba(243, 154, 197, 0.55);
+  pointer-events: none;
+}
+
+.lantern-orb--1 { top: 20%; left: 10%; animation: floatOrb 6.4s ease-in-out infinite; transform: translateZ(65px); }
+.lantern-orb--2 { top: 14%; right: 12%; width: 18px; height: 18px; animation: floatOrb 7.2s ease-in-out infinite -2s; transform: translateZ(75px); }
+.lantern-orb--3 { bottom: 18%; left: 16%; width: 10px; height: 10px; animation: floatOrb 5.4s ease-in-out infinite -1s; transform: translateZ(50px); }
+.lantern-orb--4 { bottom: 22%; right: 16%; width: 12px; height: 12px; animation: floatOrb 6.8s ease-in-out infinite -3.2s; transform: translateZ(85px); }
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateZ(48px) translateY(0px); }
+  50%      { transform: translateZ(48px) translateY(-14px); }
+}
+
+@keyframes floatOrb {
+  0%, 100% { transform: translateY(0) translateX(0) scale(0.95); opacity: 0.72; }
+  50%      { transform: translateY(-18px) translateX(8px) scale(1.18); opacity: 1; }
+}
+
+/* Layered Storybook Horizon Silhouette at bottom of Hero */
+.fairy-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 110px;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fairy-horizon svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 110px;
+  display: block;
+}
+
+.fairy-hill-back { fill: var(--fairy-hill-1); }
+.fairy-hill-front { fill: var(--fairy-hill-2); }
+.fairy-castle-fill { fill: var(--fairy-castle); opacity: 0.78; }
+
+.hero .container {
+  position: relative;
+  z-index: 3;
+}
+
+/* ---------- Alternating Frosted Sections ---------- */
+
+.section {
+  background: transparent;
+}
+
+.section--alt {
+  background: var(--bg-alt) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+/* ---------- 3D Frosted Crystal Cards ---------- */
+
+.analysis-card,
+.source-card,
+.team-member-card,
+.about-card,
+.stat-card,
+.overview-stat,
+.credibility-level,
+.capability-card,
+.history-panel,
+.input-section,
+.result-card,
+.modal-content {
+  background: var(--surface) !important;
+  border: 1px solid var(--fairy-card-border) !important;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--shadow-md), inset 0 1px 0 var(--fairy-card-highlight);
+}
+
+/* Interactive 3D tilt-enabled cards */
+.fairy-tilt {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 260ms ease,
+              border-color 260ms ease;
+  will-change: transform;
+}
+
+.fairy-tilt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 240, 195, 0.28),
+    rgba(243, 154, 197, 0.14) 35%,
+    transparent 70%
+  );
+  transition: opacity 260ms ease;
+  z-index: 0;
+}
+
+.fairy-tilt > * {
+  position: relative;
+  z-index: 1;
+}
+
+.fairy-tilt:hover {
+  border-color: var(--fairy-gold) !important;
+  box-shadow: var(--shadow-lg), 0 0 30px var(--fairy-glow);
+}
+
+.fairy-tilt:hover::before {
+  opacity: 1;
+}
+
+.analysis-card .analysis-icon,
+.source-card .source-icon,
+.about-card .about-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateZ(26px);
+  filter: drop-shadow(0 6px 14px var(--fairy-glow));
+  transition: transform 260ms ease;
+}
+
+.analysis-card:hover .analysis-icon,
+.source-card:hover .source-icon,
+.about-card:hover .about-icon {
+  transform: translateZ(34px) scale(1.14) rotate(-4deg);
+}
+
+.analysis-card.active {
+  border-color: var(--fairy-gold) !important;
+  box-shadow: var(--shadow-lg), 0 0 34px var(--fairy-glow) !important;
+}
+
+/* ---------- Enchanted Shimmer Buttons ---------- */
+
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 232, 175, 0.48) !important;
+  background: linear-gradient(135deg, #9b4dca 0%, #c85a98 52%, #e6a947 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 24px rgba(155, 77, 202, 0.36), 0 0 18px var(--fairy-glow);
+  transition: transform 200ms ease, box-shadow 220ms ease, filter 220ms ease;
+}
+
+.btn--primary::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -60%;
+  width: 45%;
+  height: 200%;
+  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: rotate(22deg);
+  transition: left 550ms ease;
+  pointer-events: none;
+}
+
+.btn--primary:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 12px 30px rgba(200, 90, 152, 0.48), 0 0 28px var(--fairy-glow);
+  filter: brightness(1.06);
+}
+
+.btn--primary:hover::after {
+  left: 130%;
+}
+
+.btn--primary:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn--outline {
+  background: var(--surface) !important;
+  border: 1px solid var(--fairy-card-border) !important;
+  backdrop-filter: blur(8px);
+}
+
+.btn--outline:hover {
+  border-color: var(--fairy-gold) !important;
+  box-shadow: 0 0 18px var(--fairy-glow);
+}
+
+/* ---------- Form Inputs & Tabs ---------- */
+
+.form-control {
+  background: var(--surface-subtle) !important;
+  border: 1px solid var(--fairy-card-border) !important;
+  color: var(--text) !important;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--fairy-gold) !important;
+  box-shadow: 0 0 0 3px var(--fairy-glow) !important;
+}
+
+.upload-area {
+  background: var(--surface-subtle) !important;
+  border: 2px dashed var(--fairy-card-border) !important;
+}
+
+.upload-area:hover,
+.upload-area.dragover {
+  border-color: var(--fairy-gold) !important;
+  box-shadow: 0 0 26px var(--fairy-glow);
+}
+
+/* ---------- Scroll Reveal Entrance ---------- */
+
+.fairy-reveal {
+  opacity: 0;
+  transform: perspective(1000px) translateY(28px) rotateX(6deg);
+  transition: opacity 620ms ease, transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fairy-reveal.is-visible {
+  opacity: 1;
+  transform: perspective(1000px) translateY(0) rotateX(0deg);
+}
+
+/* ---------- Click Fairy Sparkles ---------- */
+
+.fairy-spark {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  background: radial-gradient(circle, #fff 0%, var(--fairy-gold) 60%, transparent 100%);
+  box-shadow: 0 0 10px var(--fairy-gold), 0 0 18px var(--fairy-rose);
+  animation: sparkBurst 680ms ease-out forwards;
+}
+
+@keyframes sparkBurst {
+  0%   { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.15); }
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--fairy-card-border) !important;
+  backdrop-filter: blur(14px);
+}
+
+/* ---------- Reduced Motion Accessibility ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fairy-aurora,
+  .fairy-ring,
+  .fairy-crystal-core,
+  .lantern-orb,
+  .brand-mark,
+  .section .container > h2::after {
+    animation: none !important;
+  }
+  .fairy-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  #fairy-sky {
+    display: none;
+  }
+}
+
+/* ---------- Responsive Polish ---------- */
+
+@media (max-width: 768px) {
+  .fairy-stage {
+    min-height: 230px;
+  }
+  .fairy-ring--outer { width: 196px; height: 196px; }
+  .fairy-ring--mid { width: 158px; height: 158px; }
+  .fairy-ring--inner { width: 122px; height: 122px; }
+  .fairy-crystal-core { width: 132px; height: 164px; }
+  .fairy-horizon { height: 76px; }
+  .fairy-horizon svg { height: 76px; }
+}
