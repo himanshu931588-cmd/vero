@@ -1,15 +1,101 @@
-"""Fact-checking source link builder & optional Google Fact Check Tools API client."""
+"""Fact-checking source link builder, domain lookalike detector, & Google Fact Check API client."""
 
 from __future__ import annotations
 
+import logging
 import re
-from typing import List, Optional
+import threading
+import time
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote_plus
 
 import httpx
 
-from app.config import DOMAIN_REPUTATION, FACTCHECK_API_URL, TRUSTED_FACT_CHECKERS, settings
-from app.schemas import FactCheckClaimMatch, FactCheckLink
+from app.config import (
+    DOMAIN_REPUTATION,
+    FACTCHECK_API_URL,
+    PROTECTED_IMPERSONATION_DOMAINS,
+    TRUSTED_FACT_CHECKERS,
+    settings,
+)
+from app.schemas import FactCheckClaimMatch, FactCheckLink, ScoreFactor
+
+logger = logging.getLogger("vero.factcheck")
+
+_FC_CACHE_LOCK = threading.Lock()
+_FC_CACHE: Dict[str, Tuple[float, List[FactCheckClaimMatch]]] = {}
+_FC_CACHE_TTL = 900.0  # 15 minutes
+
+_CAUTION_TLDS = (".xyz", ".top", ".buzz", ".click", ".gq", ".tk", ".ml", ".cf", ".zip", ".mov", ".loan")
+_TRUSTED_TLDS = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".gov", ".edu")
+
+
+def _levenshtein(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    if abs(len(a) - len(b)) > 3:
+        return 4
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        curr = [i]
+        for j, cb in enumerate(b, start=1):
+            cost = 0 if ca == cb else 1
+            curr.append(min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost))
+        prev = curr
+    return prev[-1]
+
+
+def _detect_lookalike(host: str) -> Tuple[Optional[str], Optional[str], List[str]]:
+    """Detect typosquatting, brand-in-subdomain spoofing, and suspicious hyphenation."""
+    risk_signals: List[str] = []
+    if host.startswith("xn--") or ".xn--" in host:
+        risk_signals.append("Uses IDN punycode encoding (possible homograph lookalike attack)")
+
+    if host.count("-") >= 3:
+        risk_signals.append("Excessive hyphens in domain name")
+
+    # Subdomain spoofing: e.g. pib.gov.in.free-claim.xyz
+    for protected in PROTECTED_IMPERSONATION_DOMAINS:
+        if host == protected or host.endswith("." + protected):
+            continue
+        if protected in host:
+            return (
+                protected,
+                f"Suspicious subdomain/path embedding '{protected}' inside an unrelated domain.",
+                [*risk_signals, f"Embeds trusted domain name '{protected}'"],
+            )
+
+        # Compare primary registered-ish label (e.g. reutrs.com vs reuters.com)
+        p_label = protected.split(".")[0]
+        h_parts = host.split(".")
+        h_label = h_parts[-2] if len(h_parts) >= 2 else h_parts[0]
+        if protected.endswith((".gov.in", ".org.in", ".co.in", ".ac.in")):
+            h_label = h_parts[-3] if len(h_parts) >= 3 else h_label
+
+        # Skip very short labels to avoid false positives
+        if len(p_label) >= 5 and len(h_label) >= 4:
+            dist = _levenshtein(h_label, p_label)
+            if 1 <= dist <= 2:
+                return (
+                    protected,
+                    f"Domain closely resembles '{protected}' (possible typosquatting/impersonation).",
+                    [*risk_signals, f"Edit distance {dist} from '{protected}'"],
+                )
+        # Catch hyphenated impersonation like pib-gov-in.com or rbi-official.xyz
+        if len(p_label) >= 3 and f"{p_label}-" in host and any(
+            tok in host for tok in ("gov", "official", "verify", "claim", "alert", "portal", "bonus", "kyc")
+        ):
+            return (
+                protected,
+                f"Domain pairs '{p_label}' with official/promo terms — verify it is genuinely '{protected}'.",
+                [*risk_signals, f"Impersonation pattern targeting '{protected}'"],
+            )
+
+    return None, None, risk_signals
 
 
 def extract_search_query(text: str, max_words: int = 8) -> str:
@@ -53,10 +139,12 @@ def build_fact_check_links(
 
 
 def lookup_domain_reputation(hostname: str) -> dict:
-    """Look up a hostname against the curated domain credibility database."""
-    host = hostname.lower().strip(".")
+    """Look up a hostname against curated credibility DB plus lookalike/punycode checks."""
+    host = hostname.lower().strip().rstrip(".")
     if host.startswith("www."):
         host = host[4:]
+
+    is_punycode = host.startswith("xn--") or ".xn--" in host
 
     # Exact match first
     if host in DOMAIN_REPUTATION:
@@ -67,6 +155,10 @@ def lookup_domain_reputation(hostname: str) -> dict:
             "verification_status": status,
             "source_category": category,
             "matched_rule": host,
+            "is_punycode": is_punycode,
+            "lookalike_warning": None,
+            "impersonated_domain": None,
+            "risk_signals": [],
         }
 
     # Parent domain match (e.g., subdomain.thehindu.com -> thehindu.com)
@@ -81,26 +173,55 @@ def lookup_domain_reputation(hostname: str) -> dict:
                 "verification_status": status,
                 "source_category": category,
                 "matched_rule": candidate,
+                "is_punycode": is_punycode,
+                "lookalike_warning": None,
+                "impersonated_domain": None,
+                "risk_signals": [],
             }
 
+    # Lookalike / typosquatting / homograph detection
+    impersonated, lookalike_warning, risk_signals = _detect_lookalike(host)
+    if impersonated:
+        return {
+            "domain": host,
+            "credibility_rating": "Low",
+            "verification_status": "Possible Impersonation / Lookalike",
+            "source_category": "Suspicious Lookalike Domain",
+            "matched_rule": "lookalike_detector",
+            "is_punycode": is_punycode,
+            "lookalike_warning": lookalike_warning,
+            "impersonated_domain": impersonated,
+            "risk_signals": risk_signals,
+        }
+
     # Trusted TLDs heuristic
-    if host.endswith((".gov.in", ".nic.in", ".ac.in", ".edu.in", ".gov", ".edu")):
+    if host.endswith(_TRUSTED_TLDS):
         return {
             "domain": host,
             "credibility_rating": "High",
             "verification_status": "Official / Institutional Domain",
             "source_category": "Government / Academic",
             "matched_rule": "institutional_tld",
+            "is_punycode": is_punycode,
+            "lookalike_warning": None,
+            "impersonated_domain": None,
+            "risk_signals": risk_signals,
         }
 
     # Suspicious free/spammy TLDs
-    if host.endswith((".xyz", ".top", ".buzz", ".click", ".gq", ".tk", ".ml", ".cf")):
+    if host.endswith(_CAUTION_TLDS) or is_punycode:
+        if host.endswith(_CAUTION_TLDS):
+            risk_signals.append("Uses a high-risk/commonly abused top-level domain")
         return {
             "domain": host,
             "credibility_rating": "Low",
-            "verification_status": "Unverified / Caution TLD",
+            "verification_status": "Unverified / Caution TLD" if not is_punycode else "Punycode / Homograph Caution",
             "source_category": "Unrecognized Website",
-            "matched_rule": "caution_tld",
+            "matched_rule": "caution_tld" if host.endswith(_CAUTION_TLDS) else "punycode_check",
+            "is_punycode": is_punycode,
+            "lookalike_warning": None,
+            "impersonated_domain": None,
+            "risk_signals": risk_signals,
         }
 
     return {
@@ -109,11 +230,62 @@ def lookup_domain_reputation(hostname: str) -> dict:
         "verification_status": "Unrated Source",
         "source_category": "Online Publication",
         "matched_rule": None,
+        "is_punycode": is_punycode,
+        "lookalike_warning": None,
+        "impersonated_domain": None,
+        "risk_signals": risk_signals,
     }
 
 
+def evaluate_fact_check_matches(matches: List[FactCheckClaimMatch]) -> Optional[ScoreFactor]:
+    """Convert live external fact-check ratings into a transparent credibility score factor."""
+    if not matches:
+        return None
+
+    false_tokens = ("false", "fake", "pants on fire", "fabricated", "hoax", "altered", "scam", "debunked", "incorrect")
+    mixed_tokens = ("misleading", "partly", "half", "missing context", "unproven", "mostly false", "satire")
+    true_tokens = ("true", "accurate", "correct", "mostly true")
+
+    neg_count = 0
+    mix_count = 0
+    pos_count = 0
+    for m in matches:
+        rating = (m.rating or "").lower().strip()
+        if not rating:
+            continue
+        if any(t in rating for t in false_tokens):
+            neg_count += 1
+        elif any(t in rating for t in mixed_tokens):
+            mix_count += 1
+        elif any(t in rating for t in true_tokens):
+            pos_count += 1
+
+    if neg_count > 0 and neg_count >= pos_count:
+        return ScoreFactor(
+            name="External Fact-Check Match",
+            impact=-min(30, 18 + (neg_count - 1) * 6),
+            status="negative",
+            description=f"{neg_count} related claim review(s) rated false, fake, or fabricated by fact-checkers.",
+        )
+    if mix_count > 0 and pos_count == 0:
+        return ScoreFactor(
+            name="External Fact-Check Match",
+            impact=-12,
+            status="warning",
+            description=f"{mix_count} related claim review(s) flagged as misleading or needing context.",
+        )
+    if pos_count > 0 and neg_count == 0:
+        return ScoreFactor(
+            name="External Fact-Check Match",
+            impact=min(22, 14 + (pos_count - 1) * 4),
+            status="positive",
+            description=f"{pos_count} related claim review(s) rated true or accurate by fact-checkers.",
+        )
+    return None
+
+
 async def search_google_fact_check(query_text: str, *, limit: int = 5) -> List[FactCheckClaimMatch]:
-    """Query Google Fact Check Tools API when GOOGLE_FACTCHECK_API_KEY is configured."""
+    """Query Google Fact Check Tools API with TTL caching when configured."""
     api_key = settings.google_factcheck_api_key
     if not api_key:
         return []
@@ -122,6 +294,13 @@ async def search_google_fact_check(query_text: str, *, limit: int = 5) -> List[F
     if not query or query == "fact check":
         return []
 
+    cache_key = f"{query.lower()}:{limit}"
+    now = time.monotonic()
+    with _FC_CACHE_LOCK:
+        cached = _FC_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
+
     try:
         async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
             resp = await client.get(
@@ -129,9 +308,11 @@ async def search_google_fact_check(query_text: str, *, limit: int = 5) -> List[F
                 params={"query": query, "key": api_key, "pageSize": limit, "languageCode": "en"},
             )
             if resp.status_code != 200:
+                logger.warning("Google Fact Check API returned HTTP %s", resp.status_code)
                 return []
             data = resp.json()
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
+        logger.warning("Google Fact Check API request failed: %s", exc)
         return []
 
     matches: List[FactCheckClaimMatch] = []
@@ -148,4 +329,9 @@ async def search_google_fact_check(query_text: str, *, limit: int = 5) -> List[F
                 review_date=review.get("reviewDate"),
             )
         )
+
+    with _FC_CACHE_LOCK:
+        if len(_FC_CACHE) > 256:
+            _FC_CACHE.clear()
+        _FC_CACHE[cache_key] = (now + _FC_CACHE_TTL, matches)
     return matches
