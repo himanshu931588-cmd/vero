@@ -4,21 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Vero is an AI-powered misinformation detection and fact-checking platform for YouTube videos, news articles, images, memes, and WhatsApp forwards.">
-    <title>Vero — Enchanted 3D Misinformation Detection &amp; Fact-Checking</title>
+    <title>Vero — Misinformation Detection &amp; Fact-Checking</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234b4f56'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23f6f2ea' stroke-width='5'/%3E%3Cline x1='38' y1='38' x2='50' y2='50' stroke='%23f6f2ea' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="/static/fairytale.css">
 </head>
 <body>
-    <!-- Animated Fairytale Sky & Aurora Background -->
+    <!-- Subtle Cream & Grey Ambient Background -->
     <div class="fairy-aurora" aria-hidden="true"></div>
-    <canvas id="fairy-sky" aria-hidden="true"></canvas>
 
     <!-- Navigation -->
     <nav class="navbar">
         <div class="container nav-container">
             <a href="#home" class="nav-brand">
-                <span class="brand-mark">✨</span>
                 <span class="brand-text">Vero</span>
                 <span class="brand-badge">v2.2</span>
             </a>
@@ -38,9 +36,7 @@
                     <span class="status-dot"></span>
                     <span class="status-text">Checking API…</span>
                 </div>
-                <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle light/dark theme">
-                    🌙
-                </button>
+                <button type="button" class="btn btn--outline btn--sm" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle light/dark theme">Dark</button>
                 <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
                     <span></span>
                     <span></span>
@@ -66,67 +62,14 @@
                     <button type="button" class="btn btn--outline btn--lg" id="view-sources-btn">Trusted Sources</button>
                 </div>
                 <div class="hero-highlights">
-                    <span class="highlight-item">✓ Multi-Format Verification</span>
-                    <span class="highlight-item">✓ Explainable Score Breakdown</span>
-                    <span class="highlight-item">✓ Indian Context &amp; Hinglish Cues</span>
-                    <span class="highlight-item">✓ Saved History &amp; Reports</span>
+                    <span class="highlight-item">Multi-Format Verification</span>
+                    <span class="highlight-item">Explainable Score Breakdown</span>
+                    <span class="highlight-item">Indian Context &amp; Hinglish Cues</span>
+                    <span class="highlight-item">Saved History &amp; Reports</span>
                 </div>
             </div>
 
             <div class="hero-visual">
-                <!-- Interactive 3D Fairytale Crystal Citadel & Orbital Astrolabe -->
-                <div class="fairy-stage" id="fairy-stage" aria-hidden="true">
-                    <div class="fairy-orb-halo"></div>
-                    <div class="fairy-ring fairy-ring--outer"><span class="ring-gem"></span></div>
-                    <div class="fairy-ring fairy-ring--mid"><span class="ring-gem"></span></div>
-                    <div class="fairy-ring fairy-ring--inner"><span class="ring-gem"></span></div>
-                    <span class="lantern-orb lantern-orb--1"></span>
-                    <span class="lantern-orb lantern-orb--2"></span>
-                    <span class="lantern-orb lantern-orb--3"></span>
-                    <span class="lantern-orb lantern-orb--4"></span>
-                    <div class="fairy-crystal-core">
-                        <svg viewBox="0 0 200 240" xmlns="http://www.w3.org/2000/svg">
-                            <defs>
-                                <linearGradient id="crystalLeft" x1="0" y1="0" x2="1" y2="1">
-                                    <stop offset="0%" stop-color="#fffdf8" />
-                                    <stop offset="48%" stop-color="#e5dfd3" />
-                                    <stop offset="100%" stop-color="#8a8d93" />
-                                </linearGradient>
-                                <linearGradient id="crystalRight" x1="1" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stop-color="#f7f4ee" />
-                                    <stop offset="48%" stop-color="#c9c6bf" />
-                                    <stop offset="100%" stop-color="#5d6067" />
-                                </linearGradient>
-                                <linearGradient id="spiresGold" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stop-color="#fffcf5" />
-                                    <stop offset="100%" stop-color="#b8aea0" />
-                                </linearGradient>
-                            </defs>
-                            <!-- Floating Prism Base -->
-                            <polygon points="100,224 44,142 100,158" fill="url(#crystalLeft)" opacity="0.95" />
-                            <polygon points="100,224 156,142 100,158" fill="url(#crystalRight)" opacity="0.95" />
-                            <polygon points="100,158 44,142 100,118" fill="#fffdf8" opacity="0.72" />
-                            <polygon points="100,158 156,142 100,118" fill="#e6e4df" opacity="0.66" />
-                            <!-- Fairytale Castle Spires Rising From Crystal -->
-                            <rect x="74" y="102" width="52" height="44" rx="4" fill="#4f5258" opacity="0.92" />
-                            <rect x="86" y="76" width="28" height="70" rx="3" fill="#63676e" />
-                            <polygon points="100,18 82,78 118,78" fill="url(#spiresGold)" />
-                            <rect x="64" y="96" width="16" height="48" rx="2" fill="#70747b" />
-                            <polygon points="72,56 60,98 84,98" fill="url(#spiresGold)" />
-                            <rect x="120" y="96" width="16" height="48" rx="2" fill="#70747b" />
-                            <polygon points="128,56 116,98 140,98" fill="url(#spiresGold)" />
-                            <!-- Glowing Castle Windows -->
-                            <path d="M96 106 a4 4 0 0 1 8 0 v10 h-8 z" fill="#faf3e3" />
-                            <path d="M69 112 a3 3 0 0 1 6 0 v8 h-6 z" fill="#f3ede1" />
-                            <path d="M125 112 a3 3 0 0 1 6 0 v8 h-6 z" fill="#ece6da" />
-                            <!-- Crown Star -->
-                            <path d="M100 6 L103 14 L111 17 L103 20 L100 28 L97 20 L89 17 L97 14 Z" fill="#fffdf8" />
-                            <!-- Delicate Facet Shine -->
-                            <polygon points="100,224 80,152 100,158" fill="#ffffff" opacity="0.22" />
-                        </svg>
-                    </div>
-                </div>
-
                 <div class="platform-overview">
                     <div class="overview-stat">
                         <div class="stat-number" id="hero-sources-count">8+</div>
@@ -153,22 +96,6 @@
                 </div>
             </div>
         </div>
-
-        <!-- Layered Fairytale Horizon Silhouette -->
-        <div class="fairy-horizon" aria-hidden="true">
-            <svg viewBox="0 0 1440 120" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-                <path class="fairy-hill-back" d="M0,74 C180,32 340,96 540,58 C740,20 920,86 1120,44 C1260,16 1360,52 1440,40 L1440,120 L0,120 Z" />
-                <g class="fairy-castle-fill" transform="translate(1080, 12)">
-                    <rect x="20" y="34" width="60" height="40" />
-                    <polygon points="30,6 18,36 42,36" />
-                    <polygon points="50,0 38,36 62,36" />
-                    <polygon points="70,10 60,36 80,36" />
-                    <rect x="34" y="48" width="6" height="9" rx="3" fill="#f3ede1" />
-                    <rect x="52" y="44" width="6" height="10" rx="3" fill="#f3ede1" />
-                </g>
-                <path class="fairy-hill-front" d="M0,88 C220,56 420,108 680,76 C920,46 1180,102 1440,70 L1440,120 L0,120 Z" />
-            </svg>
-        </div>
     </section>
 
     <!-- Analysis Types Section -->
@@ -182,7 +109,6 @@
 
             <div class="analysis-grid">
                 <div class="analysis-card" data-type="video" role="button" tabindex="0">
-                    <div class="analysis-icon">🎥</div>
                     <h3>YouTube Video</h3>
                     <p>Video metadata, clickbait detection, channel info, and comment sentiment (API v3 or public oEmbed fallback).</p>
                     <div class="analysis-features">
@@ -194,7 +120,6 @@
                 </div>
 
                 <div class="analysis-card" data-type="news" role="button" tabindex="0">
-                    <div class="analysis-icon">📰</div>
                     <h3>News Article</h3>
                     <p>Live URL extraction, domain reputation lookup, claim detection, bias indicators, and citation analysis.</p>
                     <div class="analysis-features">
@@ -206,7 +131,6 @@
                 </div>
 
                 <div class="analysis-card" data-type="image" role="button" tabindex="0">
-                    <div class="analysis-icon">🖼️</div>
                     <h3>Image &amp; Meme</h3>
                     <p>Pillow EXIF inspection, AI/editor software detection, ELA compression analysis, perceptual hash, and optional OCR.</p>
                     <div class="analysis-features">
@@ -218,7 +142,6 @@
                 </div>
 
                 <div class="analysis-card" data-type="social" role="button" tabindex="0">
-                    <div class="analysis-icon">📱</div>
                     <h3>Social &amp; WhatsApp</h3>
                     <p>Chain-message detection, urgency/scam cue spotting (English &amp; Hinglish), and embedded link safety scanning.</p>
                     <div class="analysis-features">
@@ -246,9 +169,7 @@
                     <label for="video-url" class="form-label">YouTube Video URL</label>
                     <div class="input-group">
                         <input type="url" id="video-url" placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..." class="form-control">
-                        <button type="button" id="analyze-video-btn" class="btn btn--primary">
-                            <span class="btn-icon">🔍</span>Analyze
-                        </button>
+                        <button type="button" id="analyze-video-btn" class="btn btn--primary">Analyze</button>
                     </div>
                     <p class="input-help">
                         Supports standard watch links, <code>youtu.be</code>, Shorts, Live, and embed URLs.
@@ -268,9 +189,7 @@
                         <label for="news-url" class="form-label">News Article URL</label>
                         <div class="input-group">
                             <input type="url" id="news-url" placeholder="https://www.thehindu.com/..." class="form-control">
-                            <button type="button" id="analyze-news-url-btn" class="btn btn--primary">
-                                <span class="btn-icon">📊</span>Analyze URL
-                            </button>
+                            <button type="button" id="analyze-news-url-btn" class="btn btn--primary">Analyze URL</button>
                         </div>
                         <p class="input-help">Fetches article text &amp; metadata safely on the backend (paywalled sites can be pasted in the next tab).</p>
                     </div>
@@ -284,9 +203,7 @@
                         </div>
                         <textarea id="news-text" placeholder="Paste the headline and news article content here (minimum 30 characters)..." class="form-control" rows="7"></textarea>
                         <div class="form-actions">
-                            <button type="button" id="analyze-news-text-btn" class="btn btn--primary">
-                                <span class="btn-icon">📊</span>Analyze Text
-                            </button>
+                            <button type="button" id="analyze-news-text-btn" class="btn btn--primary">Analyze Text</button>
                         </div>
                     </div>
                 </div>
@@ -298,7 +215,6 @@
                     <label class="form-label">Upload Image or Meme</label>
                     <div class="upload-area" id="image-upload-area">
                         <div class="upload-content" id="upload-placeholder">
-                            <div class="upload-icon">📷</div>
                             <p><strong>Drag &amp; drop an image here</strong>, or click to choose a file</p>
                             <p class="upload-formats">JPG, PNG, GIF, WEBP (max 10 MB)</p>
                         </div>
@@ -322,9 +238,7 @@
                     <textarea id="image-caption" placeholder="Optional: paste any text shown on the image/meme so Vero can also fact-check the claim..." class="form-control" rows="3"></textarea>
 
                     <div class="form-actions">
-                        <button type="button" id="analyze-image-btn" class="btn btn--primary">
-                            <span class="btn-icon">🔍</span>Analyze Image
-                        </button>
+                        <button type="button" id="analyze-image-btn" class="btn btn--primary">Analyze Image</button>
                     </div>
                 </div>
             </div>
@@ -346,9 +260,7 @@
                         </div>
                         <textarea id="whatsapp-text" placeholder="Paste the WhatsApp forward message here..." class="form-control" rows="6"></textarea>
                         <div class="form-actions">
-                            <button type="button" id="analyze-whatsapp-btn" class="btn btn--primary">
-                                <span class="btn-icon">📱</span>Verify Forward
-                            </button>
+                            <button type="button" id="analyze-whatsapp-btn" class="btn btn--primary">Verify Forward</button>
                         </div>
                     </div>
                     <div class="tab-content" data-content="social">
@@ -358,9 +270,7 @@
                         </div>
                         <textarea id="social-text" placeholder="Paste the social media post content here..." class="form-control" rows="6"></textarea>
                         <div class="form-actions">
-                            <button type="button" id="analyze-social-btn" class="btn btn--primary">
-                                <span class="btn-icon">📊</span>Analyze Post
-                            </button>
+                            <button type="button" id="analyze-social-btn" class="btn btn--primary">Analyze Post</button>
                         </div>
                     </div>
                 </div>
@@ -372,7 +282,7 @@
             <!-- Quick Verification Utilities (Domain Check, Similarity, Claim/Readability) -->
             <div class="input-section quick-tools-card" id="quick-tools">
                 <div class="quick-tools-head">
-                    <h3>⚡ Quick Verification Tools</h3>
+                    <h3>Quick Verification Tools</h3>
                     <p class="input-help" style="margin:0">Instant checks powered by the Python backend — no full upload required.</p>
                 </div>
                 <div class="input-tabs" role="tablist">
@@ -531,7 +441,7 @@
                             <button type="button" class="filter-btn" data-filter="news">News</button>
                             <button type="button" class="filter-btn" data-filter="image">Image</button>
                             <button type="button" class="filter-btn" data-filter="social">Social</button>
-                            <button type="button" class="btn btn--outline btn--sm" id="refresh-history-btn">↻ Refresh</button>
+                            <button type="button" class="btn btn--outline btn--sm" id="refresh-history-btn">Refresh</button>
                         </div>
                     </div>
                     <div class="history-search-row">
@@ -542,8 +452,8 @@
                             <option value="score_asc">Lowest Score First</option>
                             <option value="score_desc">Highest Score First</option>
                         </select>
-                        <a href="/api/export?format=csv" class="btn btn--outline btn--sm" target="_blank" rel="noopener noreferrer">⬇ CSV</a>
-                        <a href="/api/export?format=json" class="btn btn--outline btn--sm" target="_blank" rel="noopener noreferrer">⬇ JSON</a>
+                        <a href="/api/export?format=csv" class="btn btn--outline btn--sm" target="_blank" rel="noopener noreferrer">Export CSV</a>
+                        <a href="/api/export?format=json" class="btn btn--outline btn--sm" target="_blank" rel="noopener noreferrer">Export JSON</a>
                     </div>
                     <div class="alert-list" id="history-list">
                         <p class="empty-note">Loading history…</p>
@@ -573,22 +483,18 @@
             </p>
             <div class="features-grid">
                 <div class="about-card">
-                    <div class="about-icon">🐍</div>
                     <h4>Python FastAPI Backend</h4>
                     <p>REST API with strict Pydantic validation, SSRF-protected fetching, and SQLite persistence.</p>
                 </div>
                 <div class="about-card">
-                    <div class="about-icon">🔎</div>
                     <h4>Explainable Scoring</h4>
                     <p>Every score lists the exact signals that pushed it up or down — no opaque black boxes.</p>
                 </div>
                 <div class="about-card">
-                    <div class="about-icon">🇮🇳</div>
                     <h4>Indian Context Focus</h4>
                     <p>Tailored domain list, Hinglish hoax cues, and direct searches on PIB, Alt News, BOOM, and The Wire.</p>
                 </div>
                 <div class="about-card">
-                    <div class="about-icon">🛡️</div>
                     <h4>Privacy &amp; Security First</h4>
                     <p>API keys stay strictly server-side, outputs are HTML-escaped, and remote fetches block internal IPs.</p>
                 </div>
@@ -600,7 +506,7 @@
     <footer class="footer">
         <div class="container footer-inner">
             <div>
-                <strong>✨ Vero v2.2</strong> — Enchanted AI Misinformation Detection Platform
+                <strong>Vero v2.2</strong> — Misinformation Detection &amp; Fact-Checking Platform
                 <div class="footer-note">Heuristic &amp; metadata signals assist human verification; always confirm critical claims with primary sources.</div>
             </div>
             <div class="footer-links">
@@ -619,11 +525,11 @@
             <h3 id="loading-title">Analyzing Content…</h3>
             <p id="loading-description">Running verification checks on the Python backend</p>
             <div class="analysis-steps" id="analysis-steps">
-                <div class="step"><span class="step-icon">⏳</span><span class="step-text">Validating input…</span></div>
-                <div class="step"><span class="step-icon">⏳</span><span class="step-text">Extracting metadata &amp; content…</span></div>
-                <div class="step"><span class="step-icon">⏳</span><span class="step-text">Running NLP &amp; forensic checks…</span></div>
-                <div class="step"><span class="step-icon">⏳</span><span class="step-text">Cross-referencing trusted sources…</span></div>
-                <div class="step"><span class="step-icon">⏳</span><span class="step-text">Saving &amp; building report…</span></div>
+                <div class="step"><span class="step-icon"></span><span class="step-text">Validating input…</span></div>
+                <div class="step"><span class="step-icon"></span><span class="step-text">Extracting metadata &amp; content…</span></div>
+                <div class="step"><span class="step-icon"></span><span class="step-text">Running NLP &amp; forensic checks…</span></div>
+                <div class="step"><span class="step-icon"></span><span class="step-text">Cross-referencing trusted sources…</span></div>
+                <div class="step"><span class="step-icon"></span><span class="step-text">Saving &amp; building report…</span></div>
             </div>
             <div class="progress-bar-container">
                 <div class="progress-bar-fill" id="analysis-progress"></div>

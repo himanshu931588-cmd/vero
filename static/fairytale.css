@@ -139,13 +139,7 @@ h2 {
 
 .section .container > h2::after,
 .analysis-header h2::after {
-  content: "✦";
-  display: inline-block;
-  margin-left: 10px;
-  font-size: 0.65em;
-  color: var(--fairy-gold);
-  vertical-align: middle;
-  animation: sparklePulse 3.2s ease-in-out infinite;
+  content: none;
 }
 
 @keyframes sparklePulse {
@@ -579,15 +573,7 @@ h2 {
 /* ---------- Click Fairy Sparkles ---------- */
 
 .fairy-spark {
-  position: fixed;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 9999;
-  background: radial-gradient(circle, #fff 0%, var(--fairy-gold) 60%, transparent 100%);
-  box-shadow: 0 0 10px var(--fairy-gold), 0 0 18px var(--fairy-rose);
-  animation: sparkBurst 680ms ease-out forwards;
+  display: none;
 }
 
 @keyframes sparkBurst {

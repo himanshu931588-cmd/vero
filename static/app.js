@@ -3,10 +3,10 @@
 const API_BASE = '/api';
 
 const ANALYSIS_META = {
-    video: { name: 'YouTube Video Analysis', icon: '🎥', desc: 'Analyze metadata, clickbait signals, channel info, and audience comments.' },
-    news: { name: 'News Article Analysis', icon: '📰', desc: 'Fetch a live article URL or paste text to inspect credibility, bias, and claims.' },
-    image: { name: 'Image & Meme Analysis', icon: '🖼️', desc: 'Run EXIF inspection, AI/editor metadata detection, ELA forensics, and optional OCR.' },
-    social: { name: 'Social & WhatsApp Analysis', icon: '📱', desc: 'Detect chain-message patterns, viral hoax cues, and suspicious embedded links.' },
+    video: { name: 'YouTube Video Analysis', icon: '', desc: 'Analyze metadata, clickbait signals, channel info, and audience comments.' },
+    news: { name: 'News Article Analysis', icon: '', desc: 'Fetch a live article URL or paste text to inspect credibility, bias, and claims.' },
+    image: { name: 'Image & Meme Analysis', icon: '', desc: 'Run EXIF inspection, AI/editor metadata detection, ELA forensics, and optional OCR.' },
+    social: { name: 'Social & WhatsApp Analysis', icon: '', desc: 'Detect chain-message patterns, viral hoax cues, and suspicious embedded links.' },
 };
 
 const SAMPLES = {
@@ -123,7 +123,7 @@ function scrollToSection(id) {
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     const btn = document.getElementById('theme-toggle');
-    if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    if (btn) btn.textContent = theme === 'dark' ? 'Light' : 'Dark';
 }
 
 function initTheme() {
@@ -149,7 +149,7 @@ function showLoading(title, description) {
             const icon = step.querySelector('.step-icon');
             step.classList.toggle('completed', i < idx);
             step.classList.toggle('active', i === idx);
-            if (icon) icon.textContent = i < idx ? '✅' : i === idx ? '🔄' : '⏳';
+            if (icon) icon.textContent = i < idx ? 'Done' : i === idx ? 'Active' : '';
         });
         const pct = Math.min(92, Math.round(((idx + 1) / steps.length) * 95));
         progressEl.style.width = `${pct}%`;
@@ -395,7 +395,7 @@ function selectAnalysisType(type) {
 
     const meta = ANALYSIS_META[type];
     const titleEl = document.getElementById('analysis-title');
-    titleEl.innerHTML = `${escapeHtml(meta.icon)} ${escapeHtml(meta.name)} <button type="button" class="btn btn--outline btn--sm" id="back-btn">← Change Type</button>`;
+    titleEl.innerHTML = `${escapeHtml(meta.name)} <button type="button" class="btn btn--outline btn--sm" id="back-btn">Change Type</button>`;
     document.getElementById('analysis-description').textContent = meta.desc;
     document.getElementById('back-btn')?.addEventListener('click', () => scrollToSection('analysis-types'));
 
@@ -441,7 +441,7 @@ function renderCapabilities(caps = {}) {
         { label: 'SQLite History', ok: true },
     ];
     el.innerHTML = items
-        .map((it) => `<span class="cap-chip ${it.ok ? 'ok' : 'limited'}">${it.ok ? '●' : '○'} ${escapeHtml(it.label)}</span>`)
+        .map((it) => `<span class="cap-chip ${it.ok ? 'ok' : 'limited'}">${escapeHtml(it.label)}</span>`)
         .join('');
 }
 
@@ -454,10 +454,9 @@ function renderSources(sources) {
             (s) => `
             <div class="source-card">
                 <span class="source-badge">${escapeHtml(s.type)}</span>
-                <div class="source-icon">${escapeHtml(s.icon)}</div>
                 <h3>${escapeHtml(s.name)}</h3>
                 <p>${escapeHtml((s.specialization || []).join(' · '))}</p>
-                <a href="${escapeHtml(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Visit Source ↗</a>
+                <a href="${escapeHtml(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Visit Source</a>
             </div>
         `
         )
@@ -568,12 +567,12 @@ async function loadHistory() {
                 <div class="alert-item">
                     <div class="alert-score-pill ${escapeHtml(item.css_class)}">${escapeHtml(item.credibility_score)}/100</div>
                     <div class="alert-content" data-open-id="${escapeHtml(item.id)}" role="button" tabindex="0">
-                        <h4>${escapeHtml(ANALYSIS_META[item.analysis_type]?.icon || '🔎')} ${escapeHtml(item.title)}</h4>
+                        <h4>${escapeHtml(item.title)}</h4>
                         <p>${escapeHtml(item.credibility_label)} · ${escapeHtml(modeLabel(item.data_mode))} · ${escapeHtml(formatDate(item.created_at))}</p>
                     </div>
                     <div class="alert-actions">
                         <button type="button" class="btn btn--outline btn--sm" data-open-id="${escapeHtml(item.id)}">View</button>
-                        <button type="button" class="btn btn--danger-outline btn--sm" data-delete-id="${escapeHtml(item.id)}" title="Delete">✕</button>
+                        <button type="button" class="btn btn--danger-outline btn--sm" data-delete-id="${escapeHtml(item.id)}" title="Delete">Delete</button>
                     </div>
                 </div>
             `
@@ -744,7 +743,7 @@ async function runDomainCheck() {
             <div class="result-badges">
                 <span class="credibility-pill ${escapeHtml(cls)}">${escapeHtml(data.credibility_rating)} Credibility</span>
                 <span class="mode-pill">${escapeHtml(data.source_category)}</span>
-                ${data.is_punycode ? '<span class="tactic-chip">⚠ Punycode / Homograph</span>' : ''}
+                ${data.is_punycode ? '<span class="tactic-chip">Punycode / Homograph</span>' : ''}
             </div>
             <p style="margin-top:8px"><strong>${escapeHtml(data.domain)}</strong> — ${escapeHtml(data.verification_status)}</p>
             ${data.lookalike_warning ? `<div class="callout-note warn">${escapeHtml(data.lookalike_warning)}</div>` : ''}
@@ -818,7 +817,7 @@ async function runQuickClaimCheck() {
                 <span class="mode-pill">Flesch: ${escapeHtml(readRes.flesch_reading_ease)} · Grade ${escapeHtml(readRes.flesch_kincaid_grade)}</span>
             </div>
             <p style="margin-top:8px">${escapeHtml(c.summary)}</p>
-            ${tactics.length ? `<div class="tactic-chips">${tactics.map((t) => `<span class="tactic-chip">⚠ ${escapeHtml(t.tactic)}</span>`).join('')}</div>` : ''}
+            ${tactics.length ? `<div class="tactic-chips">${tactics.map((t) => `<span class="tactic-chip">${escapeHtml(t.tactic)}</span>`).join('')}</div>` : ''}
             ${(readRes.extractive_summary || []).length ? `<div class="summary-box"><strong>Key Sentence(s):</strong> ${escapeHtml(readRes.extractive_summary.join(' '))}</div>` : ''}
         `;
     } catch (err) {
@@ -897,7 +896,7 @@ function renderTypeDetails(result) {
         return `
             <div class="result-grid">
                 <div class="detail-section">
-                    <h4>🔎 Source &amp; Metadata</h4>
+                    <h4>Source &amp; Metadata</h4>
                     <div class="kv-list">
                         <div class="kv-row"><span class="kv-key">Input Type</span><span class="kv-val">${escapeHtml(d.content_type)}</span></div>
                         <div class="kv-row"><span class="kv-key">Domain</span><span class="kv-val">${escapeHtml(s.domain)}</span></div>
@@ -911,24 +910,24 @@ function renderTypeDetails(result) {
                 </div>
 
                 <div class="detail-section">
-                    <h4>🧠 NLP Signal Meters</h4>
+                    <h4>NLP Signal Meters</h4>
                     ${renderMeter('Evidence & Citations', nlp.evidence_score, false)}
                     ${renderMeter('Sensationalism / Clickbait', nlp.sensational_score, true)}
                     ${renderMeter('Loaded Framing / Bias Cues', nlp.bias_score, true)}
                     <p class="input-help"><strong>Tone:</strong> ${escapeHtml(nlp.bias_label)} · <strong>Topics:</strong> ${escapeHtml((nlp.topics || []).join(', '))}</p>
                     ${nlp.headline_gap_warning ? '<div class="callout-note warn">Headline is noticeably more sensational than the article body — read past the title.</div>' : ''}
-                    ${(nlp.manipulation_tactics || []).length ? `<div class="tactic-chips">${nlp.manipulation_tactics.map((t) => `<span class="tactic-chip">⚠ ${escapeHtml(t.tactic)}</span>`).join('')}</div>` : ''}
+                    ${(nlp.manipulation_tactics || []).length ? `<div class="tactic-chips">${nlp.manipulation_tactics.map((t) => `<span class="tactic-chip">${escapeHtml(t.tactic)}</span>`).join('')}</div>` : ''}
                 </div>
 
                 ${(nlp.extractive_summary || []).length ? `
                 <div class="detail-section full-width">
-                    <h4>📄 Extractive Summary</h4>
+                    <h4>Extractive Summary</h4>
                     <div class="summary-box">${escapeHtml(nlp.extractive_summary.join(' '))}</div>
                 </div>` : ''}
 
                 ${(nlp.claims || []).length ? `
                 <div class="detail-section full-width">
-                    <h4>📌 Extracted Claims Worth Verifying</h4>
+                    <h4>Extracted Claims Worth Verifying</h4>
                     <ul class="clean-list">${nlp.claims.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
                 </div>` : ''}
             </div>
@@ -950,18 +949,18 @@ function renderTypeDetails(result) {
                         ${safeUrl(d.channel_url) ? `<a href="${escapeHtml(safeUrl(d.channel_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.channel_title)}</a>` : escapeHtml(d.channel_title)}
                     </p>
                     <div class="video-stats-row">
-                        ${stats.views !== null && stats.views !== undefined ? `<span>👁 ${formatNumber(stats.views)} views</span>` : ''}
-                        ${stats.likes !== null && stats.likes !== undefined ? `<span>👍 ${formatNumber(stats.likes)} likes</span>` : ''}
-                        ${d.channel_subscribers !== null && d.channel_subscribers !== undefined ? `<span>👥 ${formatNumber(d.channel_subscribers)} subs</span>` : ''}
-                        ${d.duration && d.duration !== 'N/A' ? `<span>⏱ ${escapeHtml(d.duration)}</span>` : ''}
-                        ${d.published_at ? `<span>📅 ${escapeHtml(formatDate(d.published_at))}</span>` : ''}
+                        ${stats.views !== null && stats.views !== undefined ? `<span>${formatNumber(stats.views)} views</span>` : ''}
+                        ${stats.likes !== null && stats.likes !== undefined ? `<span>${formatNumber(stats.likes)} likes</span>` : ''}
+                        ${d.channel_subscribers !== null && d.channel_subscribers !== undefined ? `<span>${formatNumber(d.channel_subscribers)} subs</span>` : ''}
+                        ${d.duration && d.duration !== 'N/A' ? `<span>${escapeHtml(d.duration)}</span>` : ''}
+                        ${d.published_at ? `<span>${escapeHtml(formatDate(d.published_at))}</span>` : ''}
                     </div>
                 </div>
             </div>
 
             <div class="result-grid">
                 <div class="detail-section">
-                    <h4>🎯 Content Signals</h4>
+                    <h4>Content Signals</h4>
                     ${renderMeter('Sensationalism / Clickbait', ca.sensational_score, true)}
                     <div class="kv-list" style="margin-top:10px">
                         <div class="kv-row"><span class="kv-key">Topics</span><span class="kv-val">${escapeHtml((ca.topics || []).join(', '))}</span></div>
@@ -970,7 +969,7 @@ function renderTypeDetails(result) {
                 </div>
 
                 <div class="detail-section">
-                    <h4>💬 Comment Sentiment</h4>
+                    <h4>Comment Sentiment</h4>
                     ${cm.analyzed_count > 0 ? `
                         <p class="input-help" style="margin-top:0">Analyzed ${escapeHtml(cm.analyzed_count)} top comments (${escapeHtml(cm.skepticism_count)} flagged skepticism/accuracy).</p>
                         <div class="sentiment-bar">
@@ -979,21 +978,21 @@ function renderTypeDetails(result) {
                             <div class="seg-neg" style="width:${cm.negative}%"></div>
                         </div>
                         <div class="sentiment-legend">
-                            <span class="text-success">😊 ${cm.positive}% Positive</span>
-                            <span>😐 ${cm.neutral}% Neutral</span>
-                            <span class="text-danger">😔 ${cm.negative}% Negative</span>
+                            <span class="text-success">${cm.positive}% Positive</span>
+                            <span>${cm.neutral}% Neutral</span>
+                            <span class="text-danger">${cm.negative}% Negative</span>
                         </div>
                     ` : '<p class="empty-note">Comment analysis requires YOUTUBE_API_KEY (or comments are disabled).</p>'}
                 </div>
 
                 ${(cm.samples || []).length ? `
                 <div class="detail-section full-width">
-                    <h4>💭 Sample Comments</h4>
+                    <h4>Sample Comments</h4>
                     ${cm.samples.slice(0, 3).map((c) => `
                         <div class="comment-item">
                             <div class="comment-author">${escapeHtml(c.author)}</div>
                             <div>${escapeHtml(c.text)}</div>
-                            <div class="comment-meta"><span>👍 ${formatNumber(c.likes)}</span><span>${escapeHtml(c.sentiment)}</span></div>
+                            <div class="comment-meta"><span>${formatNumber(c.likes)} likes</span><span>${escapeHtml(c.sentiment)}</span></div>
                         </div>
                     `).join('')}
                 </div>` : ''}
@@ -1010,7 +1009,7 @@ function renderTypeDetails(result) {
         return `
             <div class="result-grid">
                 <div class="detail-section">
-                    <h4>🗂 File &amp; Integrity Hashes</h4>
+                    <h4>File &amp; Integrity Hashes</h4>
                     <div class="kv-list">
                         <div class="kv-row"><span class="kv-key">Format</span><span class="kv-val">${escapeHtml(fi.format)} (${escapeHtml(fi.mode)})</span></div>
                         <div class="kv-row"><span class="kv-key">Dimensions</span><span class="kv-val">${escapeHtml(fi.dimensions)} px</span></div>
@@ -1021,7 +1020,7 @@ function renderTypeDetails(result) {
                 </div>
 
                 <div class="detail-section">
-                    <h4>🔬 EXIF &amp; ELA Forensics</h4>
+                    <h4>EXIF &amp; ELA Forensics</h4>
                     <div class="kv-list">
                         <div class="kv-row"><span class="kv-key">Camera EXIF</span><span class="kv-val">${exif.has_exif ? escapeHtml([exif.camera_make, exif.camera_model].filter(Boolean).join(' ') || 'Present') : 'Not present'}</span></div>
                         <div class="kv-row"><span class="kv-key">Software Flags</span><span class="kv-val">${exif.editing_software_detected?.length ? escapeHtml(exif.editing_software_detected.join(', ')) : 'None detected'}</span></div>
@@ -1035,16 +1034,16 @@ function renderTypeDetails(result) {
                 </div>
 
                 <div class="detail-section">
-                    <h4>📝 OCR Text Extraction</h4>
+                    <h4>OCR Text Extraction</h4>
                     <p class="input-help" style="margin-top:0"><strong>${escapeHtml(ocr.engine)}:</strong> ${escapeHtml(ocr.note)}</p>
                     ${ocr.extracted_text ? `<pre style="white-space:pre-wrap;font-size:0.82rem;background:var(--surface);padding:10px;border-radius:6px;border:1px solid var(--border)">${escapeHtml(ocr.extracted_text)}</pre>` : ''}
                 </div>
 
                 <div class="detail-section">
-                    <h4>🔄 Reverse Image Search</h4>
+                    <h4>Reverse Image Search</h4>
                     <p class="input-help" style="margin-top:0">Check where and when this image first appeared online:</p>
                     <div class="fact-check-links">
-                        ${rev.map((r) => `<a href="${escapeHtml(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">${escapeHtml(r.name)} ↗</a>`).join('')}
+                        ${rev.map((r) => `<a href="${escapeHtml(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">${escapeHtml(r.name)}</a>`).join('')}
                     </div>
                 </div>
             </div>
@@ -1058,7 +1057,7 @@ function renderTypeDetails(result) {
         return `
             <div class="result-grid">
                 <div class="detail-section">
-                    <h4>⛓ Chain Message Detection</h4>
+                    <h4>Chain Message Detection</h4>
                     ${renderMeter('Chain / Hoax Confidence', ca.confidence, true)}
                     <div class="kv-list" style="margin-top:10px">
                         <div class="kv-row"><span class="kv-key">Pattern Type</span><span class="kv-val">${escapeHtml(pa.pattern_type)}</span></div>
@@ -1071,7 +1070,7 @@ function renderTypeDetails(result) {
                 </div>
 
                 <div class="detail-section">
-                    <h4>🔗 Link Safety Scan</h4>
+                    <h4>Link Safety Scan</h4>
                     <div class="kv-list">
                         <div class="kv-row"><span class="kv-key">URLs Found</span><span class="kv-val">${escapeHtml(ls.total_urls)}</span></div>
                         <div class="kv-row"><span class="kv-key">Trusted Domains</span><span class="kv-val">${ls.trusted_domains?.length ? escapeHtml(ls.trusted_domains.join(', ')) : 'None'}</span></div>
@@ -1088,7 +1087,7 @@ function renderTypeDetails(result) {
 
                 ${(ca.characteristics || []).length ? `
                 <div class="detail-section full-width">
-                    <h4>🚩 Detected Misinformation Indicators</h4>
+                    <h4>Detected Misinformation Indicators</h4>
                     <ul class="clean-list">${ca.characteristics.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
                 </div>` : ''}
             </div>
@@ -1116,22 +1115,22 @@ function renderResult(result) {
                     <div class="result-badges">
                         <span class="credibility-pill ${escapeHtml(cred.css_class)}">${escapeHtml(cred.label)}</span>
                         <span class="mode-pill">${escapeHtml(modeLabel(result.data_mode))}</span>
-                        ${result.cached ? '<span class="mode-pill">⚡ Cached</span>' : ''}
+                        ${result.cached ? '<span class="mode-pill">Cached</span>' : ''}
                         <span class="mode-pill">#${escapeHtml(result.id)} · ${escapeHtml(formatDate(result.created_at))}</span>
                     </div>
                     <h3>${escapeHtml(result.title)}</h3>
                     <p class="result-summary">${escapeHtml(cred.summary)}</p>
                     <div class="result-toolbar">
-                        <button type="button" class="btn btn--outline btn--sm" id="export-json-btn">⬇ JSON</button>
-                        <a href="/api/history/${encodeURIComponent(result.id)}/report?format=md" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">⬇ Markdown</a>
-                        <a href="/api/history/${encodeURIComponent(result.id)}/report?format=html" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">↗ HTML Report</a>
-                        <button type="button" class="btn btn--outline btn--sm" id="print-report-btn">🖨 Print</button>
+                        <button type="button" class="btn btn--outline btn--sm" id="export-json-btn">Export JSON</button>
+                        <a href="/api/history/${encodeURIComponent(result.id)}/report?format=md" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Markdown Report</a>
+                        <a href="/api/history/${encodeURIComponent(result.id)}/report?format=html" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">HTML Report</a>
+                        <button type="button" class="btn btn--outline btn--sm" id="print-report-btn">Print</button>
                     </div>
                     <div class="feedback-row">
                         <span class="feedback-label">Was this assessment accurate?</span>
-                        <button type="button" class="btn btn--outline btn--sm" data-feedback="accurate">👍 Accurate</button>
-                        <button type="button" class="btn btn--outline btn--sm" data-feedback="needs_review">🤔 Needs Review</button>
-                        <button type="button" class="btn btn--outline btn--sm" data-feedback="inaccurate">👎 Inaccurate</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-feedback="accurate">Accurate</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-feedback="needs_review">Needs Review</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-feedback="inaccurate">Inaccurate</button>
                     </div>
                 </div>
             </div>
@@ -1140,37 +1139,37 @@ function renderResult(result) {
 
             <div class="result-grid">
                 <div class="detail-section full-width">
-                    <h4>⚖ Score Breakdown (Base + Factors)</h4>
+                    <h4>Score Breakdown (Base + Factors)</h4>
                     ${renderFactors(cred.factors)}
                 </div>
 
                 ${fcMatches.length ? `
                 <div class="detail-section full-width">
-                    <h4>✅ Live Google Fact Check Matches</h4>
+                    <h4>Live Google Fact Check Matches</h4>
                     ${fcMatches.map((m) => `
                         <div class="comment-item">
                             <div class="comment-author">${escapeHtml(m.publisher || 'Fact-Checker')} — ${escapeHtml(m.rating || 'Reviewed')}</div>
                             <div>${escapeHtml(m.text)}</div>
-                            ${safeUrl(m.url) ? `<a href="${escapeHtml(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer">Read full fact-check ↗</a>` : ''}
+                            ${safeUrl(m.url) ? `<a href="${escapeHtml(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer">Read full fact-check</a>` : ''}
                         </div>
                     `).join('')}
                 </div>` : ''}
 
                 <div class="detail-section">
-                    <h4>🧭 Recommended Actions</h4>
+                    <h4>Recommended Actions</h4>
                     <ul class="clean-list">${(result.recommendations || []).map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
                 </div>
 
                 <div class="detail-section">
-                    <h4>🎓 How to Spot This Yourself</h4>
+                    <h4>How to Spot This Yourself</h4>
                     <ul class="clean-list">${(result.educational_tips || []).map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
                 </div>
 
                 ${fcLinks.length ? `
                 <div class="detail-section full-width">
-                    <h4>🔗 Search Trusted Fact-Checkers for This Claim</h4>
+                    <h4>Search Trusted Fact-Checkers for This Claim</h4>
                     <div class="fact-check-links">
-                        ${fcLinks.map((l) => `<a href="${escapeHtml(safeUrl(l.search_url || l.url))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">${escapeHtml(l.name)} ↗</a>`).join('')}
+                        ${fcLinks.map((l) => `<a href="${escapeHtml(safeUrl(l.search_url || l.url))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">${escapeHtml(l.name)}</a>`).join('')}
                     </div>
                 </div>` : ''}
             </div>

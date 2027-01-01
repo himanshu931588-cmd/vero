@@ -247,11 +247,8 @@
 
     // ---------- Boot ----------
     document.addEventListener('DOMContentLoaded', () => {
-        initFairySky();
-        initHeroParallax();
         applyTiltToAll();
         observeDynamicCards();
         initScrollReveal();
-        initSparkleClicks();
     });
 })();
