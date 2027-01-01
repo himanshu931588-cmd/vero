@@ -17,8 +17,9 @@ from app.services.factcheck import (
     evaluate_fact_check_matches,
     search_google_fact_check,
 )
+from app.services.http_client import get_http_client
 from app.services.scoring import build_credibility
-from app.services.text_nlp import analyze_sentiment, analyze_text_signals, count_phrase_hits
+from app.services.text_nlp import _compile_phrase_map, _match_compiled, analyze_sentiment, analyze_text_signals
 
 logger = logging.getLogger("vero.youtube")
 
@@ -28,6 +29,7 @@ SKEPTIC_WORDS = [
     "fake", "misleading", "clickbait", "lie", "lies", "propaganda",
     "false", "source", "proof", "debunk", "debunked", "scripted", "misinfo",
 ]
+_SKEPTIC_COMPILED = _compile_phrase_map(SKEPTIC_WORDS)
 CLICKBAIT_BRACKET_RE = re.compile(r"\[(shocking|exposed|banned|leaked|urgent|exclusive|breaking|100%)\]", re.IGNORECASE)
 
 
@@ -140,27 +142,28 @@ async def _fetch_comments(client: httpx.AsyncClient, video_id: str, api_key: str
 
 async def _fetch_youtube_api_data(video_id: str, api_key: str) -> Dict[str, Any]:
     timeout = httpx.Timeout(settings.request_timeout, connect=5.0)
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        v_resp = await client.get(
-            f"{YOUTUBE_API_BASE}/videos",
-            params={"id": video_id, "part": "snippet,statistics,contentDetails", "key": api_key},
-        )
-        if v_resp.status_code != 200:
-            raise ValueError(f"YouTube API returned HTTP {v_resp.status_code}.")
-        items = v_resp.json().get("items") or []
-        if not items:
-            raise ValueError("Video not found, removed, or set to private.")
-        video = items[0]
+    client = get_http_client()
+    v_resp = await client.get(
+        f"{YOUTUBE_API_BASE}/videos",
+        params={"id": video_id, "part": "snippet,statistics,contentDetails", "key": api_key},
+        timeout=timeout,
+    )
+    if v_resp.status_code != 200:
+        raise ValueError(f"YouTube API returned HTTP {v_resp.status_code}.")
+    items = v_resp.json().get("items") or []
+    if not items:
+        raise ValueError("Video not found, removed, or set to private.")
+    video = items[0]
 
-        channel_id = video.get("snippet", {}).get("channelId")
-        if channel_id:
-            channel, comments = await asyncio.gather(
-                _fetch_channel(client, channel_id, api_key),
-                _fetch_comments(client, video_id, api_key),
-            )
-        else:
-            channel = None
-            comments = await _fetch_comments(client, video_id, api_key)
+    channel_id = video.get("snippet", {}).get("channelId")
+    if channel_id:
+        channel, comments = await asyncio.gather(
+            _fetch_channel(client, channel_id, api_key),
+            _fetch_comments(client, video_id, api_key),
+        )
+    else:
+        channel = None
+        comments = await _fetch_comments(client, video_id, api_key)
 
     return {"video": video, "channel": channel, "comments": comments}
 
@@ -168,17 +171,18 @@ async def _fetch_youtube_api_data(video_id: str, api_key: str) -> Dict[str, Any]
 async def _fetch_oembed_data(video_id: str) -> Dict[str, Any]:
     watch_url = f"https://www.youtube.com/watch?v={video_id}"
     timeout = httpx.Timeout(settings.request_timeout, connect=5.0)
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.get(
-            "https://www.youtube.com/oembed",
-            params={"url": watch_url, "format": "json"},
-        )
-        if resp.status_code == 404:
-            raise ValueError("Video not found or unavailable.")
-        if resp.status_code in {401, 403}:
-            raise ValueError("Video embedding/metadata is restricted by the uploader.")
-        resp.raise_for_status()
-        return resp.json()
+    client = get_http_client()
+    resp = await client.get(
+        "https://www.youtube.com/oembed",
+        params={"url": watch_url, "format": "json"},
+        timeout=timeout,
+    )
+    if resp.status_code == 404:
+        raise ValueError("Video not found or unavailable.")
+    if resp.status_code in {401, 403}:
+        raise ValueError("Video embedding/metadata is restricted by the uploader.")
+    resp.raise_for_status()
+    return resp.json()
 
 
 def _analyze_comments(comments: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -214,7 +218,7 @@ def _analyze_comments(comments: List[Dict[str, Any]]) -> Dict[str, Any]:
             neu += 1
 
         # Whole-word boundary check avoids false positives like "resource" matching "source"
-        if count_phrase_hits(text.lower(), SKEPTIC_WORDS):
+        if _match_compiled(text.lower(), _SKEPTIC_COMPILED):
             skepticism += 1
 
         if len(samples) < 5:
@@ -324,6 +328,7 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
             ) from exc
 
     combined_text = f"{title}\n\n{description}".strip()
+    fc_task = asyncio.create_task(search_google_fact_check(title))
     nlp = analyze_text_signals(combined_text)
     engagement = _calculate_engagement_level(stats)
     known_credible = _is_known_credible_channel(channel_title)
@@ -440,7 +445,7 @@ async def analyze_youtube_video(raw_url: str) -> Dict[str, Any]:
         )
 
     fc_links = build_fact_check_links(title, prioritize_indian=bool(nlp["indian_context"]))
-    fc_matches = await search_google_fact_check(title)
+    fc_matches = await fc_task
     fc_factor = evaluate_fact_check_matches(fc_matches)
     if fc_factor:
         factors.append(fc_factor)
