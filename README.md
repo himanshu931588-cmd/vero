@@ -95,6 +95,10 @@ vero/
    ```bash
    python run.py
    ```
+   Or on Windows, double-click **`start.bat`**. With Docker:
+   ```bash
+   docker compose up --build
+   ```
    Open **http://127.0.0.1:8000** in your browser.
    Interactive API docs (Swagger UI) are available at **http://127.0.0.1:8000/docs**.
 
