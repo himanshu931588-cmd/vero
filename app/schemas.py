@@ -11,7 +11,7 @@ AnalysisType = Literal["video", "news", "image", "social"]
 SocialContentType = Literal["whatsapp", "social"]
 NewsContentType = Literal["url", "text"]
 FeedbackVerdict = Literal["helpful", "accurate", "inaccurate", "needs_review"]
-HistorySort = Literal["newest", "oldest", "score_asc", "score_desc"]
+HistorySort = Literal["newest", "oldest", "score_asc", "score_desc", "relevance"]
 
 
 class ScoreFactor(BaseModel):
@@ -175,6 +175,8 @@ class HistoryItem(BaseModel):
     data_mode: str
     created_at: str
     source_domain: Optional[str] = None
+    snippet: Optional[str] = None
+    relevance_score: Optional[float] = None
 
 
 class PaginatedHistoryResponse(BaseModel):
@@ -183,6 +185,38 @@ class PaginatedHistoryResponse(BaseModel):
     limit: int
     offset: int
     has_more: bool
+    engine: Optional[str] = None
+    took_ms: Optional[float] = None
+
+
+class DomainSuggestion(BaseModel):
+    domain: str
+    credibility_rating: str
+    verification_status: str
+    source_category: str
+
+
+class SearchSuggestResponse(BaseModel):
+    query: str
+    analyses: List[HistoryItem]
+    total_analyses: int
+    domains: List[DomainSuggestion] = []
+    topics: List[str] = []
+    engine: str
+    took_ms: float
+
+
+class UnifiedSearchResponse(BaseModel):
+    query: str
+    items: List[HistoryItem]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+    domains: List[DomainSuggestion] = []
+    topics: List[str] = []
+    engine: str
+    took_ms: float
 
 
 class DomainCheckResponse(BaseModel):
