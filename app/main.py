@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -41,9 +42,11 @@ from app.schemas import (
     ReadabilityRequest,
     ReadabilityResponse,
     ScoreFactor,
+    SearchSuggestResponse,
     SimilarityRequest,
     SimilarityResponse,
     SocialAnalysisRequest,
+    UnifiedSearchResponse,
     VideoAnalysisRequest,
 )
 from app.services.factcheck import (
@@ -52,6 +55,7 @@ from app.services.factcheck import (
     lookup_domain_reputation,
     search_google_fact_check,
 )
+from app.services.http_client import close_http_client
 from app.services.image import analyze_image_bytes, analyze_image_url, is_tesseract_available
 from app.services.news import analyze_news
 from app.services.rate_limit import SlidingWindowRateLimiter
@@ -77,14 +81,16 @@ rate_limiter = SlidingWindowRateLimiter(max_requests=settings.rate_limit_per_min
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     logger.info(
-        "Starting Vero API v%s (db=%s, schema=v%d, rate_limit=%d/min, cache_ttl=%ds)",
+        "Starting Vero API v%s (db=%s, schema=v%d, fts5=%s, rate_limit=%d/min, cache_ttl=%ds)",
         settings.app_version,
         db.db_path,
         db.get_schema_version(),
+        db.fts_enabled,
         settings.rate_limit_per_minute,
         settings.cache_ttl_seconds,
     )
     yield
+    await close_http_client()
     logger.info("Shutting down Vero API v%s", settings.app_version)
 
 
@@ -95,13 +101,21 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Request-ID", "X-Admin-Key"],
-    expose_headers=["X-Request-ID", "X-Process-Time-Ms", "X-Total-Count", "X-RateLimit-Remaining"],
+    expose_headers=[
+        "X-Request-ID",
+        "X-Process-Time-Ms",
+        "X-Total-Count",
+        "X-RateLimit-Remaining",
+        "X-Search-Engine",
+        "X-Search-Time-Ms",
+    ],
 )
 
 
@@ -248,7 +262,11 @@ async def health_check():
         "status": "ok" if db_ok else "degraded",
         "version": settings.app_version,
         "uptime_seconds": round(time.monotonic() - _STARTED_AT, 1),
-        "database": {"connected": db_ok, "schema_version": db.get_schema_version()},
+        "database": {
+            "connected": db_ok,
+            "schema_version": db.get_schema_version(),
+            "fts5_enabled": db.fts_enabled,
+        },
         "cache": db.get_cache_stats(),
         "capabilities": {
             "youtube_api_configured": bool(settings.youtube_api_key),
@@ -260,7 +278,11 @@ async def health_check():
             "news_url_extraction": True,
             "domain_lookalike_detection": True,
             "sqlite_history": True,
+            "fts5_search": db.fts_enabled,
             "result_caching": settings.cache_ttl_seconds > 0,
+            "two_tier_cache": settings.cache_ttl_seconds > 0,
+            "http_connection_pooling": True,
+            "gzip_compression": True,
             "rate_limiting": True,
             "batch_analysis": True,
             "export_csv_json": True,
@@ -317,6 +339,7 @@ async def api_check_domain(url: str = Query(..., min_length=3, max_length=1000))
 @app.post("/api/analyze/claim", response_model=ClaimCheckResponse)
 async def api_analyze_claim(payload: ClaimCheckRequest):
     """Lightweight single-claim verification with NLP tactics, optional domain check, and live fact-check lookup."""
+    fc_task = asyncio.create_task(search_google_fact_check(payload.claim))
     nlp = analyze_text_signals(payload.claim)
     source_info = None
     factors = []
@@ -325,6 +348,7 @@ async def api_analyze_claim(payload: ClaimCheckRequest):
         raw_url = payload.source_url if payload.source_url.startswith(("http://", "https://")) else f"https://{payload.source_url}"
         host = urlparse(raw_url).hostname
         if not host:
+            fc_task.cancel()
             raise HTTPException(status_code=400, detail="Invalid source URL provided.")
         source_info = lookup_domain_reputation(host)
         if source_info.get("impersonated_domain"):
@@ -355,7 +379,7 @@ async def api_analyze_claim(payload: ClaimCheckRequest):
         factors.append(ScoreFactor(name="Manipulation Tactics", impact=-12, status="warning", description=f"Detected: {names}."))
 
     fc_links = build_fact_check_links(payload.claim, prioritize_indian=bool(nlp["indian_context"]))
-    fc_matches = await search_google_fact_check(payload.claim)
+    fc_matches = await fc_task
     fc_factor = evaluate_fact_check_matches(fc_matches)
     if fc_factor:
         factors.append(fc_factor)
@@ -559,18 +583,28 @@ async def api_analyze_readability(payload: ReadabilityRequest):
 
 @app.post("/api/analyze/batch", response_model=BatchAnalysisResponse)
 async def api_analyze_batch(payload: BatchAnalysisRequest):
-    """Analyze up to 10 news-text, WhatsApp, or social items concurrently."""
+    """Analyze up to 10 news-text, WhatsApp, or social items concurrently with cache reuse."""
 
     async def _run_one(index: int, item_type: str, content: str) -> BatchItemResult:
         try:
-            if item_type == "news_text":
-                raw = await analyze_news("text", content)
+            cache_ns = "news:text" if item_type == "news_text" else f"social:{item_type}"
+            cache_key = compute_content_hash(cache_ns, content)
+            cached_hit = False
+            raw = db.get_cache(cache_key)
+            if raw is not None:
+                cached_hit = True
             else:
-                raw = await analyze_social(item_type, content)
+                if item_type == "news_text":
+                    raw = await analyze_news("text", content)
+                    db.set_cache(cache_key, "news", raw)
+                else:
+                    raw = await analyze_social(item_type, content)
+                    db.set_cache(cache_key, "social", raw)
             if payload.save:
-                saved = db.save_analysis(raw, content_hash=compute_content_hash(item_type, content))
+                saved = db.save_analysis(raw, content_hash=cache_key)
             else:
                 saved = {**raw, "id": 0, "created_at": raw.get("created_at") or ""}
+            saved["cached"] = cached_hit
             return BatchItemResult(index=index, item_type=item_type, ok=True, result=AnalysisResponse(**saved))
         except Exception as exc:
             return BatchItemResult(index=index, item_type=item_type, ok=False, error=str(exc))
@@ -590,7 +624,71 @@ async def api_analyze_batch(payload: BatchAnalysisRequest):
     )
 
 
-# ---------- History, Search, Feedback & Export ----------
+# ---------- History, Fast Search, Feedback & Export ----------
+
+@app.get("/api/search", response_model=UnifiedSearchResponse)
+async def api_unified_search(
+    response: Response,
+    q: str = Query(default="", max_length=200),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    analysis_type: Optional[AnalysisType] = Query(default=None, alias="type"),
+    min_score: Optional[int] = Query(default=None, ge=0, le=100),
+    max_score: Optional[int] = Query(default=None, ge=0, le=100),
+    topic: Optional[str] = Query(default=None, max_length=80),
+    sort: HistorySort = Query(default="relevance"),
+):
+    """Fast unified FTS5 BM25 search across analyses, curated domains, and topics."""
+    effective_sort = sort if q.strip() or sort != "relevance" else "newest"
+    items, total, engine, took_ms = db.search_history_fast(
+        limit=limit,
+        offset=offset,
+        analysis_type=analysis_type,
+        query=q,
+        min_score=min_score,
+        max_score=max_score,
+        topic=topic,
+        sort=effective_sort,
+        include_snippets=True,
+    )
+    suggest = db.suggest_search(q, limit=5) if q.strip() else {"domains": [], "topics": []}
+    response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Search-Engine"] = engine
+    response.headers["X-Search-Time-Ms"] = str(took_ms)
+    return UnifiedSearchResponse(
+        query=q.strip(),
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=(offset + len(items)) < total,
+        domains=suggest["domains"],
+        topics=suggest["topics"],
+        engine=engine,
+        took_ms=took_ms,
+    )
+
+
+@app.get("/api/search/suggest", response_model=SearchSuggestResponse)
+async def api_search_suggest(
+    response: Response,
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=8, ge=1, le=20),
+):
+    """Instant type-ahead autocomplete across FTS5 analyses, domains, and topics."""
+    data = db.suggest_search(q, limit=limit)
+    response.headers["X-Search-Engine"] = data["engine"]
+    response.headers["X-Search-Time-Ms"] = str(data["took_ms"])
+    return data
+
+
+@app.post("/api/search/rebuild")
+async def api_rebuild_search_index(x_admin_key: Optional[str] = Header(default=None, alias="X-Admin-Key")):
+    """Admin-protected endpoint to rebuild and optimize the SQLite FTS5 inverted index."""
+    _verify_admin_key(x_admin_key)
+    rebuilt = db.rebuild_search_index()
+    return {"rebuilt": rebuilt, "fts5_enabled": db.fts_enabled}
+
 
 @app.get("/api/history", response_model=list[HistoryItem])
 async def api_list_history(
@@ -601,46 +699,59 @@ async def api_list_history(
     q: Optional[str] = Query(default=None, max_length=200),
     min_score: Optional[int] = Query(default=None, ge=0, le=100),
     max_score: Optional[int] = Query(default=None, ge=0, le=100),
+    topic: Optional[str] = Query(default=None, max_length=80),
     sort: HistorySort = Query(default="newest"),
 ):
-    items, total = db.search_history(
+    items, total, engine, took_ms = db.search_history_fast(
         limit=limit,
         offset=offset,
         analysis_type=analysis_type,
         query=q,
         min_score=min_score,
         max_score=max_score,
+        topic=topic,
         sort=sort,
+        include_snippets=bool(q and q.strip()),
     )
     response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Search-Engine"] = engine
+    response.headers["X-Search-Time-Ms"] = str(took_ms)
     return items
 
 
 @app.get("/api/history/search", response_model=PaginatedHistoryResponse)
 async def api_search_history(
+    response: Response,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     analysis_type: Optional[AnalysisType] = Query(default=None, alias="type"),
     q: Optional[str] = Query(default=None, max_length=200),
     min_score: Optional[int] = Query(default=None, ge=0, le=100),
     max_score: Optional[int] = Query(default=None, ge=0, le=100),
+    topic: Optional[str] = Query(default=None, max_length=80),
     sort: HistorySort = Query(default="newest"),
 ):
-    items, total = db.search_history(
+    items, total, engine, took_ms = db.search_history_fast(
         limit=limit,
         offset=offset,
         analysis_type=analysis_type,
         query=q,
         min_score=min_score,
         max_score=max_score,
+        topic=topic,
         sort=sort,
+        include_snippets=bool(q and q.strip()),
     )
+    response.headers["X-Search-Engine"] = engine
+    response.headers["X-Search-Time-Ms"] = str(took_ms)
     return PaginatedHistoryResponse(
         items=items,
         total=total,
         limit=limit,
         offset=offset,
         has_more=(offset + len(items)) < total,
+        engine=engine,
+        took_ms=took_ms,
     )
 
 
@@ -724,18 +835,26 @@ async def api_export_history(
             headers={"Content-Disposition": 'attachment; filename="vero-history.json"'},
         )
 
-    buf = io.StringIO()
     fieldnames = [
         "id", "analysis_type", "title", "credibility_score",
         "credibility_label", "source_domain", "data_mode", "created_at", "input_preview",
     ]
-    writer = csv.DictWriter(buf, fieldnames=fieldnames)
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({k: _safe_csv_cell(row.get(k, "")) for k in fieldnames})
-    buf.seek(0)
+
+    def _csv_stream():
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=fieldnames)
+        writer.writeheader()
+        yield buf.getvalue()
+        buf.seek(0)
+        buf.truncate(0)
+        for row in rows:
+            writer.writerow({k: _safe_csv_cell(row.get(k, "")) for k in fieldnames})
+            yield buf.getvalue()
+            buf.seek(0)
+            buf.truncate(0)
+
     return StreamingResponse(
-        iter([buf.getvalue()]),
+        _csv_stream(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="vero-history.csv"'},
     )
@@ -768,9 +887,17 @@ async def serve_index():
 
 @app.get("/style.css", include_in_schema=False)
 async def serve_css():
-    return FileResponse(settings.static_dir / "style.css", media_type="text/css")
+    return FileResponse(
+        settings.static_dir / "style.css",
+        media_type="text/css",
+        headers={"Cache-Control": "public, max-age=300"},
+    )
 
 
 @app.get("/app.js", include_in_schema=False)
 async def serve_js():
-    return FileResponse(settings.static_dir / "app.js", media_type="application/javascript")
+    return FileResponse(
+        settings.static_dir / "app.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "public, max-age=300"},
+    )
