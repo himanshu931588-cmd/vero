@@ -119,12 +119,12 @@ def render_html_report(record: Dict[str, Any]) -> str:
 <meta charset="utf-8">
 <title>Vero Report #{e(str(record.get('id', 'N/A')))}</title>
 <style>
-  body {{ font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; color: #0f172a; background: #f8fafc; }}
-  .card {{ background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; }}
+  body {{ font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; color: #2a2c30; background: #f6f2ea; }}
+  .card {{ background: #fffdf8; border: 1px solid #d9d4cb; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; }}
   .score {{ font-size: 2rem; font-weight: 700; color: {color}; }}
   table {{ width: 100%; border-collapse: collapse; margin-top: 0.5rem; }}
-  th, td {{ border-bottom: 1px solid #e2e8f0; padding: 0.5rem; text-align: left; font-size: 0.92rem; }}
-  blockquote {{ border-left: 4px solid #cbd5e1; margin: 0.5rem 0; padding-left: 1rem; color: #475569; }}
+  th, td {{ border-bottom: 1px solid #e5e0d7; padding: 0.5rem; text-align: left; font-size: 0.92rem; }}
+  blockquote {{ border-left: 4px solid #b8b0a1; margin: 0.5rem 0; padding-left: 1rem; color: #5f636a; }}
 </style>
 </head>
 <body>
