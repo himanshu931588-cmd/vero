@@ -536,7 +536,7 @@ async def analyze_image_url(
     similar_lookup: Any = None,
 ) -> Dict[str, Any]:
     """Safely download a public image URL (supports CDN URLs with query params) and analyze it."""
-    validated_url = normalize_and_validate_url(raw_url)
+    validated_url = await asyncio.to_thread(normalize_and_validate_url, raw_url)
     try:
         raw_bytes, final_url, content_type = await safe_fetch_bytes(
             validated_url,
