@@ -76,7 +76,7 @@
         function tick() {
             ctx.clearRect(0, 0, width, height);
             const dark = isDark();
-            const starColor = dark ? '#fff4d4' : '#9c4dbb';
+            const starColor = dark ? '#f2ebde' : '#6c6f76';
 
             // Twinkling diamond stars with gentle mouse parallax
             for (const s of stars) {
@@ -103,10 +103,10 @@
                 const glow = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(f.phase));
                 const coreRgb =
                     f.hue === 'gold'
-                        ? dark ? '246, 210, 122' : '212, 145, 32'
+                        ? dark ? '235, 226, 208' : '156, 142, 120'
                         : f.hue === 'rose'
-                        ? dark ? '243, 154, 197' : '214, 96, 158'
-                        : dark ? '116, 232, 216' : '56, 168, 170';
+                        ? dark ? '194, 197, 204' : '132, 136, 144'
+                        : dark ? '218, 212, 200' : '116, 118, 124';
 
                 const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 5.2);
                 grad.addColorStop(0, `rgba(255, 252, 240, ${glow * 0.9})`);

@@ -4,66 +4,66 @@
    ========================================================================== */
 
 :root {
-  /* Golden Storybook Dawn (Light Mode) */
+  /* Warm Cream & Slate Grey (Light Mode — Default) */
   --fairy-font-display: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
-  --bg: #fdf6f9;
-  --bg-alt: rgba(255, 246, 251, 0.72);
-  --surface: rgba(255, 252, 254, 0.78);
-  --surface-subtle: rgba(249, 238, 252, 0.72);
-  --text: #2a1746;
-  --text-secondary: #624a7e;
-  --primary: #8f3fa8;
-  --primary-hover: #732d8b;
-  --primary-soft: rgba(143, 63, 168, 0.12);
-  --fairy-gold: #c98a1f;
-  --fairy-rose: #d96b9d;
-  --fairy-mint: #2c9f9e;
-  --fairy-glow: rgba(201, 138, 31, 0.28);
-  --fairy-card-border: rgba(143, 63, 168, 0.22);
-  --fairy-card-highlight: rgba(255, 255, 255, 0.85);
-  --fairy-sky-grad: radial-gradient(circle at 18% 12%, #ffe9d6 0%, transparent 45%),
-                    radial-gradient(circle at 82% 18%, #f1d9ff 0%, transparent 48%),
-                    radial-gradient(circle at 52% 85%, #d6f4f7 0%, transparent 55%),
-                    linear-gradient(160deg, #fff8f2 0%, #f7ebff 48%, #e9f5ff 100%);
-  --fairy-hill-1: rgba(196, 152, 224, 0.36);
-  --fairy-hill-2: rgba(145, 102, 189, 0.32);
-  --fairy-castle: #5a377d;
-  --border: rgba(98, 60, 132, 0.16);
-  --border-strong: rgba(143, 63, 168, 0.34);
-  --shadow-sm: 0 4px 14px rgba(84, 42, 118, 0.08);
-  --shadow-md: 0 12px 32px rgba(84, 42, 118, 0.14);
-  --shadow-lg: 0 24px 60px rgba(84, 42, 118, 0.2);
+  --bg: #f6f2ea;
+  --bg-alt: rgba(238, 233, 223, 0.76);
+  --surface: rgba(255, 253, 248, 0.84);
+  --surface-subtle: rgba(244, 240, 232, 0.82);
+  --text: #2a2c30;
+  --text-secondary: #5f636a;
+  --primary: #4b4f56;
+  --primary-hover: #35383e;
+  --primary-soft: rgba(75, 79, 86, 0.1);
+  --fairy-gold: #8c7e6a;
+  --fairy-rose: #9ea3aa;
+  --fairy-mint: #74787f;
+  --fairy-glow: rgba(140, 126, 106, 0.22);
+  --fairy-card-border: rgba(84, 86, 92, 0.18);
+  --fairy-card-highlight: rgba(255, 255, 255, 0.92);
+  --fairy-sky-grad: radial-gradient(circle at 18% 12%, #fffdf8 0%, transparent 48%),
+                    radial-gradient(circle at 84% 16%, #e7e4de 0%, transparent 48%),
+                    radial-gradient(circle at 52% 88%, #ece7dd 0%, transparent 56%),
+                    linear-gradient(160deg, #faf7f2 0%, #f1ece2 50%, #e6e5e2 100%);
+  --fairy-hill-1: rgba(168, 165, 159, 0.34);
+  --fairy-hill-2: rgba(120, 122, 126, 0.28);
+  --fairy-castle: #55585e;
+  --border: rgba(70, 72, 78, 0.14);
+  --border-strong: rgba(70, 72, 78, 0.28);
+  --shadow-sm: 0 4px 14px rgba(42, 44, 48, 0.06);
+  --shadow-md: 0 12px 30px rgba(42, 44, 48, 0.1);
+  --shadow-lg: 0 22px 54px rgba(42, 44, 48, 0.14);
 }
 
 [data-theme="dark"] {
-  /* Enchanted Twilight (Dark Mode) */
-  --bg: #0f0824;
-  --bg-alt: rgba(24, 14, 52, 0.62);
-  --surface: rgba(31, 19, 64, 0.68);
-  --surface-subtle: rgba(22, 13, 48, 0.72);
-  --text: #faf2ff;
-  --text-secondary: #c5b4df;
-  --primary: #e8b85c;
-  --primary-hover: #f7cf7f;
-  --primary-soft: rgba(232, 184, 92, 0.16);
-  --fairy-gold: #f6d27a;
-  --fairy-rose: #f39ac5;
-  --fairy-mint: #74e8d8;
-  --fairy-glow: rgba(246, 210, 122, 0.34);
-  --fairy-card-border: rgba(246, 210, 122, 0.24);
-  --fairy-card-highlight: rgba(246, 210, 122, 0.18);
-  --fairy-sky-grad: radial-gradient(circle at 20% 10%, rgba(164, 88, 224, 0.38) 0%, transparent 45%),
-                    radial-gradient(circle at 82% 16%, rgba(243, 154, 197, 0.25) 0%, transparent 42%),
-                    radial-gradient(circle at 50% 80%, rgba(56, 179, 190, 0.22) 0%, transparent 55%),
-                    linear-gradient(165deg, #0b061d 0%, #1a0f3b 48%, #0c1f3d 100%);
-  --fairy-hill-1: rgba(64, 37, 118, 0.58);
-  --fairy-hill-2: rgba(29, 16, 62, 0.85);
-  --fairy-castle: #0e0723;
-  --border: rgba(235, 210, 255, 0.14);
-  --border-strong: rgba(246, 210, 122, 0.38);
-  --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.42);
-  --shadow-md: 0 14px 38px rgba(4, 1, 18, 0.56);
-  --shadow-lg: 0 28px 70px rgba(2, 0, 14, 0.72);
+  /* Charcoal Grey & Warm Cream (Dark Mode) */
+  --bg: #1d1e21;
+  --bg-alt: rgba(34, 36, 40, 0.72);
+  --surface: rgba(44, 46, 51, 0.78);
+  --surface-subtle: rgba(33, 35, 39, 0.8);
+  --text: #f4efe6;
+  --text-secondary: #bbb7ae;
+  --primary: #e5dccd;
+  --primary-hover: #f5efe4;
+  --primary-soft: rgba(229, 220, 205, 0.14);
+  --fairy-gold: #dfd4c1;
+  --fairy-rose: #adb1b8;
+  --fairy-mint: #c9c3b8;
+  --fairy-glow: rgba(229, 220, 205, 0.22);
+  --fairy-card-border: rgba(229, 220, 205, 0.18);
+  --fairy-card-highlight: rgba(244, 239, 230, 0.1);
+  --fairy-sky-grad: radial-gradient(circle at 20% 10%, rgba(92, 95, 102, 0.34) 0%, transparent 45%),
+                    radial-gradient(circle at 82% 16%, rgba(214, 204, 186, 0.12) 0%, transparent 42%),
+                    radial-gradient(circle at 50% 82%, rgba(76, 79, 86, 0.28) 0%, transparent 55%),
+                    linear-gradient(165deg, #17181b 0%, #232529 50%, #1b1c1f 100%);
+  --fairy-hill-1: rgba(90, 92, 98, 0.42);
+  --fairy-hill-2: rgba(46, 48, 53, 0.74);
+  --fairy-castle: #141518;
+  --border: rgba(235, 229, 218, 0.12);
+  --border-strong: rgba(229, 220, 205, 0.3);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48);
+  --shadow-lg: 0 26px 64px rgba(0, 0, 0, 0.62);
 }
 
 /* ---------- Full-Viewport Enchanted Sky & Aurora ---------- */
@@ -93,12 +93,12 @@ body {
   inset: -20%;
   z-index: 0;
   pointer-events: none;
-  opacity: 0.65;
+  opacity: 0.55;
   background:
-    radial-gradient(ellipse 40% 24% at 25% 30%, rgba(243, 154, 197, 0.28), transparent 70%),
-    radial-gradient(ellipse 45% 26% at 78% 22%, rgba(116, 232, 216, 0.24), transparent 70%),
-    radial-gradient(ellipse 42% 28% at 55% 70%, rgba(246, 210, 122, 0.18), transparent 72%);
-  filter: blur(44px);
+    radial-gradient(ellipse 40% 24% at 25% 30%, rgba(214, 207, 196, 0.32), transparent 70%),
+    radial-gradient(ellipse 45% 26% at 78% 22%, rgba(168, 171, 178, 0.26), transparent 70%),
+    radial-gradient(ellipse 42% 28% at 55% 70%, rgba(242, 236, 224, 0.28), transparent 72%);
+  filter: blur(46px);
   animation: auroraDrift 22s ease-in-out infinite alternate;
 }
 
@@ -124,11 +124,11 @@ h1, h2, h3, .nav-brand .brand-text {
 h1 {
   font-size: clamp(2.2rem, 4.4vw, 3.6rem) !important;
   line-height: 1.12;
-  background: linear-gradient(125deg, var(--text) 10%, var(--fairy-gold) 52%, var(--fairy-rose) 95%);
+  background: linear-gradient(125deg, var(--text) 15%, var(--fairy-gold) 60%, var(--fairy-rose) 98%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 6px 24px var(--fairy-glow));
+  filter: drop-shadow(0 4px 18px var(--fairy-glow));
 }
 
 h2 {
@@ -170,10 +170,15 @@ h2 {
 }
 
 .brand-badge {
-  background: linear-gradient(135deg, var(--fairy-gold), var(--fairy-rose)) !important;
-  color: #1c0f36 !important;
+  background: linear-gradient(135deg, #4b4f56, #7a766e) !important;
+  color: #f8f4ec !important;
   font-weight: 700 !important;
-  box-shadow: 0 0 14px var(--fairy-glow);
+  box-shadow: 0 2px 10px var(--fairy-glow);
+}
+
+[data-theme="dark"] .brand-badge {
+  background: linear-gradient(135deg, #e5dccd, #b8b3aa) !important;
+  color: #1d1e21 !important;
 }
 
 .nav-link {
@@ -215,7 +220,7 @@ h2 {
 
 [data-theme="light"] .hero .eyebrow,
 :root:not([data-theme="dark"]) .hero .eyebrow {
-  color: #7c2d96;
+  color: #4f5258;
 }
 
 .fairy-stage {
@@ -236,7 +241,7 @@ h2 {
   width: 240px;
   height: 240px;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--fairy-glow) 0%, rgba(243, 154, 197, 0.22) 42%, transparent 72%);
+  background: radial-gradient(circle, var(--fairy-glow) 0%, rgba(170, 173, 178, 0.22) 45%, transparent 72%);
   filter: blur(12px);
   transform: translateZ(-40px);
   animation: haloBreath 5s ease-in-out infinite;
@@ -259,7 +264,7 @@ h2 {
 .fairy-ring--outer {
   width: 244px;
   height: 244px;
-  border-color: rgba(246, 210, 122, 0.58);
+  border-color: rgba(130, 122, 108, 0.56);
   animation: ringSpinOuter 18s linear infinite;
 }
 
@@ -267,14 +272,14 @@ h2 {
   width: 196px;
   height: 196px;
   border-style: dashed;
-  border-color: rgba(243, 154, 197, 0.65);
+  border-color: rgba(145, 148, 154, 0.6);
   animation: ringSpinMid 13s linear infinite reverse;
 }
 
 .fairy-ring--inner {
   width: 148px;
   height: 148px;
-  border-color: rgba(116, 232, 216, 0.62);
+  border-color: rgba(175, 168, 155, 0.66);
   animation: ringSpinInner 10s linear infinite;
 }
 
@@ -286,8 +291,8 @@ h2 {
   height: 12px;
   margin-left: -6px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff, var(--fairy-gold));
-  box-shadow: 0 0 14px var(--fairy-gold), 0 0 28px var(--fairy-rose);
+  background: radial-gradient(circle at 35% 35%, #fffdf8, #b8b0a1);
+  box-shadow: 0 0 14px var(--fairy-gold), 0 0 24px rgba(158, 163, 170, 0.5);
 }
 
 @keyframes ringSpinOuter {
@@ -326,8 +331,8 @@ h2 {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff8dc, #f6c453 60%, rgba(246, 196, 83, 0) 100%);
-  box-shadow: 0 0 18px #f6d27a, 0 0 36px rgba(243, 154, 197, 0.55);
+  background: radial-gradient(circle at 35% 35%, #fffdf8, #cfc7b8 62%, rgba(207, 199, 184, 0) 100%);
+  box-shadow: 0 0 16px rgba(175, 166, 150, 0.65), 0 0 30px rgba(158, 163, 170, 0.4);
   pointer-events: none;
 }
 
@@ -431,8 +436,8 @@ h2 {
   border-radius: inherit;
   background: radial-gradient(
     320px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 240, 195, 0.28),
-    rgba(243, 154, 197, 0.14) 35%,
+    rgba(255, 252, 244, 0.34),
+    rgba(165, 160, 150, 0.14) 38%,
     transparent 70%
   );
   transition: opacity 260ms ease;
@@ -480,11 +485,18 @@ h2 {
 .btn--primary {
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(255, 232, 175, 0.48) !important;
-  background: linear-gradient(135deg, #9b4dca 0%, #c85a98 52%, #e6a947 100%) !important;
-  color: #ffffff !important;
-  box-shadow: 0 8px 24px rgba(155, 77, 202, 0.36), 0 0 18px var(--fairy-glow);
+  border: 1px solid rgba(90, 92, 98, 0.28) !important;
+  background: linear-gradient(135deg, #43474d 0%, #5e6168 55%, #847a6c 100%) !important;
+  color: #faf6ee !important;
+  box-shadow: 0 8px 22px rgba(42, 44, 48, 0.22);
   transition: transform 200ms ease, box-shadow 220ms ease, filter 220ms ease;
+}
+
+[data-theme="dark"] .btn--primary {
+  border: 1px solid rgba(244, 239, 230, 0.42) !important;
+  background: linear-gradient(135deg, #ece4d6 0%, #d4cab9 58%, #aba8a2 100%) !important;
+  color: #1f2023 !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
 }
 
 .btn--primary::after {
@@ -494,7 +506,7 @@ h2 {
   left: -60%;
   width: 45%;
   height: 200%;
-  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  background: linear-gradient(105deg, transparent, rgba(255, 253, 246, 0.4), transparent);
   transform: rotate(22deg);
   transition: left 550ms ease;
   pointer-events: none;
@@ -502,8 +514,8 @@ h2 {
 
 .btn--primary:hover {
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 12px 30px rgba(200, 90, 152, 0.48), 0 0 28px var(--fairy-glow);
-  filter: brightness(1.06);
+  box-shadow: 0 12px 28px rgba(42, 44, 48, 0.3);
+  filter: brightness(1.05);
 }
 
 .btn--primary:hover::after {
