@@ -6,6 +6,7 @@ import logging
 import re
 import threading
 import time
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote_plus
 
@@ -20,6 +21,7 @@ from app.config import (
 )
 from app.schemas import FactCheckClaimMatch, FactCheckLink, ScoreFactor
 from app.services.domain_intel import inspect_domain_structure
+from app.services.http_client import get_http_client
 
 logger = logging.getLogger("vero.factcheck")
 
@@ -29,6 +31,21 @@ _FC_CACHE_TTL = 900.0  # 15 minutes
 
 _CAUTION_TLDS = (".xyz", ".top", ".buzz", ".click", ".gq", ".tk", ".ml", ".cf", ".zip", ".mov", ".loan")
 _TRUSTED_TLDS = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".gov", ".edu")
+_SECOND_LEVEL_IN_TLDS = (".gov.in", ".org.in", ".co.in", ".ac.in")
+_PROTECTED_META = tuple(
+    (d, d.split(".")[0], d.endswith(_SECOND_LEVEL_IN_TLDS))
+    for d in PROTECTED_IMPERSONATION_DOMAINS
+)
+_IMPERSONATION_TERMS = ("gov", "official", "verify", "claim", "alert", "portal", "bonus", "kyc")
+_QUERY_URL_RE = re.compile(r"https?://\S+")
+_QUERY_CLEAN_RE = re.compile(r"[^A-Za-z0-9\u0900-\u097F\s'-]")
+_QUERY_STOPWORDS = frozenset({
+    "the", "and", "for", "that", "this", "with", "from", "have", "has", "was",
+    "were", "are", "is", "be", "been", "will", "would", "could", "should",
+    "about", "into", "their", "there", "they", "them", "your", "you", "our",
+    "please", "forward", "share", "urgent", "breaking", "news", "message",
+    "whatsapp", "group", "groups", "everyone", "immediately", "just", "very",
+})
 
 
 def _levenshtein(a: str, b: str) -> int:
@@ -59,8 +76,12 @@ def _detect_lookalike(host: str) -> Tuple[Optional[str], Optional[str], List[str
     if host.count("-") >= 3:
         risk_signals.append("Excessive hyphens in domain name")
 
+    h_parts = host.split(".")
+    h_label_std = h_parts[-2] if len(h_parts) >= 2 else h_parts[0]
+    h_label_in = h_parts[-3] if len(h_parts) >= 3 else h_label_std
+
     # Subdomain spoofing: e.g. pib.gov.in.free-claim.xyz
-    for protected in PROTECTED_IMPERSONATION_DOMAINS:
+    for protected, p_label, is_in_second_level in _PROTECTED_META:
         if host == protected or host.endswith("." + protected):
             continue
         if protected in host:
@@ -70,12 +91,7 @@ def _detect_lookalike(host: str) -> Tuple[Optional[str], Optional[str], List[str
                 [*risk_signals, f"Embeds trusted domain name '{protected}'"],
             )
 
-        # Compare primary registered-ish label (e.g. reutrs.com vs reuters.com)
-        p_label = protected.split(".")[0]
-        h_parts = host.split(".")
-        h_label = h_parts[-2] if len(h_parts) >= 2 else h_parts[0]
-        if protected.endswith((".gov.in", ".org.in", ".co.in", ".ac.in")):
-            h_label = h_parts[-3] if len(h_parts) >= 3 else h_label
+        h_label = h_label_in if is_in_second_level else h_label_std
 
         # Skip very short labels to avoid false positives
         if len(p_label) >= 5 and len(h_label) >= 4:
@@ -88,7 +104,7 @@ def _detect_lookalike(host: str) -> Tuple[Optional[str], Optional[str], List[str
                 )
         # Catch hyphenated impersonation like pib-gov-in.com or rbi-official.xyz
         if len(p_label) >= 3 and f"{p_label}-" in host and any(
-            tok in host for tok in ("gov", "official", "verify", "claim", "alert", "portal", "bonus", "kyc")
+            tok in host for tok in _IMPERSONATION_TERMS
         ):
             return (
                 protected,
@@ -101,16 +117,9 @@ def _detect_lookalike(host: str) -> Tuple[Optional[str], Optional[str], List[str
 
 def extract_search_query(text: str, max_words: int = 8) -> str:
     """Build a concise search query from input text for fact-checking links."""
-    cleaned = re.sub(r"https?://\S+", " ", text)
-    cleaned = re.sub(r"[^A-Za-z0-9\u0900-\u097F\s'-]", " ", cleaned)
-    stopwords = {
-        "the", "and", "for", "that", "this", "with", "from", "have", "has", "was",
-        "were", "are", "is", "be", "been", "will", "would", "could", "should",
-        "about", "into", "their", "there", "they", "them", "your", "you", "our",
-        "please", "forward", "share", "urgent", "breaking", "news", "message",
-        "whatsapp", "group", "groups", "everyone", "immediately", "just", "very",
-    }
-    words = [w for w in cleaned.split() if len(w) > 2 and w.lower() not in stopwords]
+    cleaned = _QUERY_URL_RE.sub(" ", text)
+    cleaned = _QUERY_CLEAN_RE.sub(" ", cleaned)
+    words = [w for w in cleaned.split() if len(w) > 2 and w.lower() not in _QUERY_STOPWORDS]
     if not words:
         words = [w for w in cleaned.split() if len(w) > 1]
     return " ".join(words[:max_words]) or "fact check"
@@ -139,17 +148,11 @@ def build_fact_check_links(
     ]
 
 
-def lookup_domain_reputation(hostname: str) -> dict:
-    """Look up a hostname against curated credibility DB plus lookalike/punycode checks."""
-    host = hostname.lower().strip().rstrip(".")
-    if host.startswith("www."):
-        host = host[4:]
-
+@lru_cache(maxsize=2048)
+def _lookup_domain_reputation_cached(host: str) -> dict:
     is_punycode = host.startswith("xn--") or ".xn--" in host
-    structural = inspect_domain_structure(host)
-    extra_signals = list(structural.get("signals") or [])
 
-    # Exact match first
+    # Fast exact match first (skip structural entropy work for known verified domains)
     if host in DOMAIN_REPUTATION:
         rating, status, category = DOMAIN_REPUTATION[host]
         return {
@@ -181,6 +184,9 @@ def lookup_domain_reputation(hostname: str) -> dict:
                 "impersonated_domain": None,
                 "risk_signals": [],
             }
+
+    structural = inspect_domain_structure(host)
+    extra_signals = list(structural.get("signals") or [])
 
     # Lookalike / typosquatting / homograph detection
     impersonated, lookalike_warning, risk_signals = _detect_lookalike(host)
@@ -242,6 +248,17 @@ def lookup_domain_reputation(hostname: str) -> dict:
         "domain_entropy": structural.get("entropy"),
         "structural_risk": structural.get("structural_risk"),
     }
+
+
+def lookup_domain_reputation(hostname: str) -> dict:
+    """Look up a hostname against curated credibility DB plus lookalike/punycode checks (LRU-cached)."""
+    host = hostname.lower().strip().rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    cached = _lookup_domain_reputation_cached(host)
+    result = dict(cached)
+    result["risk_signals"] = list(cached["risk_signals"])
+    return result
 
 
 def evaluate_fact_check_matches(matches: List[FactCheckClaimMatch]) -> Optional[ScoreFactor]:
@@ -309,15 +326,16 @@ async def search_google_fact_check(query_text: str, *, limit: int = 5) -> List[F
             return cached[1]
 
     try:
-        async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
-            resp = await client.get(
-                FACTCHECK_API_URL,
-                params={"query": query, "key": api_key, "pageSize": limit, "languageCode": "en"},
-            )
-            if resp.status_code != 200:
-                logger.warning("Google Fact Check API returned HTTP %s", resp.status_code)
-                return []
-            data = resp.json()
+        client = get_http_client()
+        resp = await client.get(
+            FACTCHECK_API_URL,
+            params={"query": query, "key": api_key, "pageSize": limit, "languageCode": "en"},
+            timeout=settings.request_timeout,
+        )
+        if resp.status_code != 200:
+            logger.warning("Google Fact Check API returned HTTP %s", resp.status_code)
+            return []
+        data = resp.json()
     except httpx.HTTPError as exc:
         logger.warning("Google Fact Check API request failed: %s", exc)
         return []
