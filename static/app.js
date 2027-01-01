@@ -36,12 +36,17 @@ const state = {
     currentType: null,
     historyFilter: '',
     historyQuery: '',
+    historyTopic: '',
     historySort: 'newest',
     lastResult: null,
     progressTimer: null,
     selectedFile: null,
     searchTimer: null,
     historyAbort: null,
+    suggestTimer: null,
+    suggestAbort: null,
+    suggestIndex: -1,
+    suggestActions: [],
 };
 
 // ---------- Safe HTML / URL helpers ----------
@@ -112,8 +117,16 @@ function showToast(message, kind = 'info') {
     const toast = document.createElement('div');
     toast.className = `toast ${kind}`;
     toast.textContent = message;
+    let dismissed = false;
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        toast.classList.add('is-leaving');
+        setTimeout(() => toast.remove(), 200);
+    };
+    toast.addEventListener('click', dismiss);
     container.appendChild(toast);
-    setTimeout(() => toast.remove(), 4500);
+    setTimeout(dismiss, 4200);
 }
 
 function scrollToSection(id) {
@@ -176,7 +189,7 @@ function hideLoading() {
 
 // ---------- API helpers ----------
 
-async function apiJson(path, options = {}) {
+async function apiJsonWithMeta(path, options = {}) {
     const resp = await fetch(`${API_BASE}${path}`, options);
     let data = null;
     try {
@@ -188,6 +201,11 @@ async function apiJson(path, options = {}) {
         const msg = data?.detail || `Request failed with HTTP ${resp.status}`;
         throw new Error(msg);
     }
+    return { data, headers: resp.headers };
+}
+
+async function apiJson(path, options = {}) {
+    const { data } = await apiJsonWithMeta(path, options);
     return data;
 }
 
@@ -298,11 +316,49 @@ function bindEvents() {
         loadMonitoring();
         loadHistory();
     });
-    document.getElementById('history-search-input')?.addEventListener('input', (e) => {
+    const searchInput = document.getElementById('history-search-input');
+    const clearBtn = document.getElementById('search-clear-btn');
+    const kbdHint = document.getElementById('search-kbd-hint');
+
+    const syncSearchChrome = () => {
+        const hasVal = Boolean(searchInput?.value.trim());
+        clearBtn?.classList.toggle('hidden', !hasVal);
+        kbdHint?.classList.toggle('hidden', hasVal);
+    };
+
+    searchInput?.addEventListener('input', (e) => {
         state.historyQuery = e.target.value.trim();
+        syncSearchChrome();
         clearTimeout(state.searchTimer);
-        state.searchTimer = setTimeout(() => loadHistory(), 100);
+        state.searchTimer = setTimeout(() => loadHistory(), 90);
+        clearTimeout(state.suggestTimer);
+        state.suggestTimer = setTimeout(() => loadSearchSuggestions(state.historyQuery), 110);
     });
+
+    searchInput?.addEventListener('focus', () => {
+        if (searchInput.value.trim()) {
+            loadSearchSuggestions(searchInput.value.trim());
+        }
+    });
+
+    searchInput?.addEventListener('keydown', handleSearchKeydown);
+
+    clearBtn?.addEventListener('click', () => {
+        if (searchInput) searchInput.value = '';
+        state.historyQuery = '';
+        syncSearchChrome();
+        hideSuggestDropdown();
+        loadHistory();
+        searchInput?.focus();
+    });
+
+    document.addEventListener('click', (e) => {
+        const combo = document.getElementById('history-search-combo');
+        if (combo && !combo.contains(e.target)) {
+            hideSuggestDropdown();
+        }
+    });
+
     document.getElementById('history-sort-select')?.addEventListener('change', (e) => {
         state.historySort = e.target.value || 'newest';
         loadHistory();
@@ -323,10 +379,22 @@ function bindEvents() {
     document.getElementById('compare-texts-btn')?.addEventListener('click', runSimilarityCheck);
     document.getElementById('check-claim-btn')?.addEventListener('click', runQuickClaimCheck);
 
-    // Escape closes loading modal
+    // Global keyboard shortcuts: Escape closes overlays, / or Ctrl+K jumps to instant search
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             document.getElementById('loading-modal')?.classList.add('hidden');
+            hideSuggestDropdown();
+            return;
+        }
+        const tag = (e.target?.tagName || '').toLowerCase();
+        const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+        if ((e.key === '/' && !isTyping) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+            const searchEl = document.getElementById('history-search-input');
+            if (searchEl) {
+                e.preventDefault();
+                searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setTimeout(() => searchEl.focus(), 120);
+            }
         }
     });
 }
@@ -439,7 +507,8 @@ function renderCapabilities(caps = {}) {
         { label: 'Pillow ELA Forensics', ok: true },
         { label: caps.ocr_available ? 'Tesseract OCR Ready' : 'OCR Unavailable (optional)', ok: caps.ocr_available },
         { label: caps.factcheck_api_configured ? 'Google Fact Check API' : 'Curated FC Links', ok: caps.factcheck_api_configured },
-        { label: 'SQLite History', ok: true },
+        { label: caps.fts5_search ? 'FTS5 Fast Search' : 'SQLite History', ok: true },
+        { label: caps.two_tier_cache ? 'L1/L2 Cache Active' : 'Cache Off', ok: Boolean(caps.two_tier_cache) },
     ];
     el.innerHTML = items
         .map((it) => `<span class="cap-chip ${it.ok ? 'ok' : 'limited'}">${escapeHtml(it.label)}</span>`)
@@ -535,23 +604,191 @@ async function loadMonitoring() {
                 .join('');
         }
 
-        // Top topics
+        // Top topics (clickable to filter history)
         const topicsEl = document.getElementById('mon-topics');
         if (topicsEl) {
             const topics = data.top_topics || [];
             topicsEl.innerHTML = topics.length
                 ? topics
-                      .map((tp) => `<span class="topic-chip">${escapeHtml(tp.topic)} · ${escapeHtml(tp.count)}</span>`)
+                      .map((tp) => {
+                          const active = state.historyTopic === tp.topic ? ' is-active' : '';
+                          return `<button type="button" class="topic-chip${active}" data-topic-filter="${escapeHtml(tp.topic)}">${escapeHtml(tp.topic)} · ${escapeHtml(tp.count)}</button>`;
+                      })
                       .join('')
                 : '<span class="empty-note">Run a few analyses to see trending topics.</span>';
+            topicsEl.querySelectorAll('[data-topic-filter]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const chosen = btn.dataset.topicFilter || '';
+                    state.historyTopic = state.historyTopic === chosen ? '' : chosen;
+                    topicsEl.querySelectorAll('.topic-chip').forEach((c) => {
+                        c.classList.toggle('is-active', c.dataset.topicFilter === state.historyTopic);
+                    });
+                    loadHistory();
+                });
+            });
         }
     } catch (_) {
         // Non-fatal
     }
 }
 
+function hideSuggestDropdown() {
+    const dd = document.getElementById('search-suggest-dropdown');
+    const input = document.getElementById('history-search-input');
+    if (dd) {
+        dd.classList.add('hidden');
+        dd.innerHTML = '';
+    }
+    if (input) input.setAttribute('aria-expanded', 'false');
+    state.suggestIndex = -1;
+    state.suggestActions = [];
+}
+
+function handleSearchKeydown(e) {
+    const dd = document.getElementById('search-suggest-dropdown');
+    if (!dd || dd.classList.contains('hidden') || !state.suggestActions.length) return;
+
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        state.suggestIndex = (state.suggestIndex + 1) % state.suggestActions.length;
+        highlightSuggestItem(dd);
+    } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        state.suggestIndex = state.suggestIndex <= 0 ? state.suggestActions.length - 1 : state.suggestIndex - 1;
+        highlightSuggestItem(dd);
+    } else if (e.key === 'Enter' && state.suggestIndex >= 0) {
+        e.preventDefault();
+        const act = state.suggestActions[state.suggestIndex];
+        if (act) act();
+    }
+}
+
+function highlightSuggestItem(dd) {
+    const buttons = dd.querySelectorAll('.suggest-item');
+    buttons.forEach((btn, idx) => {
+        const active = idx === state.suggestIndex;
+        btn.classList.toggle('is-active', active);
+        if (active) btn.scrollIntoView({ block: 'nearest' });
+    });
+}
+
+async function loadSearchSuggestions(query) {
+    const dd = document.getElementById('search-suggest-dropdown');
+    const input = document.getElementById('history-search-input');
+    if (!dd || !input) return;
+    if (!query || query.length < 2) {
+        hideSuggestDropdown();
+        return;
+    }
+    if (state.suggestAbort) state.suggestAbort.abort();
+    state.suggestAbort = new AbortController();
+
+    try {
+        const data = await apiJson(`/search/suggest?q=${encodeURIComponent(query)}&limit=5`, {
+            signal: state.suggestAbort.signal,
+        });
+        const actions = [];
+        const parts = [];
+
+        if ((data.analyses || []).length) {
+            parts.push('<div class="suggest-group-label">Saved Analyses</div>');
+            for (const item of data.analyses) {
+                const idx = actions.length;
+                actions.push(() => {
+                    hideSuggestDropdown();
+                    openHistoryRecord(item.id);
+                });
+                parts.push(`
+                    <button type="button" class="suggest-item" data-suggest-idx="${idx}" role="option">
+                        <div class="suggest-item-main">
+                            <div class="suggest-item-title">${escapeHtml(item.title)}</div>
+                            <div class="suggest-item-sub">${escapeHtml(item.snippet || item.input_preview || item.credibility_label)}</div>
+                        </div>
+                        <span class="credibility-pill ${escapeHtml(item.css_class)}">${escapeHtml(item.credibility_score)}</span>
+                    </button>
+                `);
+            }
+        }
+
+        if ((data.domains || []).length) {
+            parts.push('<div class="suggest-group-label">Known Domains</div>');
+            for (const dom of data.domains.slice(0, 3)) {
+                const idx = actions.length;
+                actions.push(() => {
+                    hideSuggestDropdown();
+                    const domInput = document.getElementById('domain-check-input');
+                    if (domInput) domInput.value = dom.domain;
+                    scrollToSection('quick-tools');
+                    document.querySelector('#quick-tools .tab-btn[data-tab="domain-tool"]')?.click();
+                    runDomainCheck();
+                });
+                parts.push(`
+                    <button type="button" class="suggest-item" data-suggest-idx="${idx}" role="option">
+                        <div class="suggest-item-main">
+                            <div class="suggest-item-title">${escapeHtml(dom.domain)}</div>
+                            <div class="suggest-item-sub">${escapeHtml(dom.source_category)} · ${escapeHtml(dom.verification_status)}</div>
+                        </div>
+                        <span class="mode-pill">${escapeHtml(dom.credibility_rating)}</span>
+                    </button>
+                `);
+            }
+        }
+
+        if ((data.topics || []).length) {
+            parts.push('<div class="suggest-group-label">Topics</div>');
+            for (const topic of data.topics.slice(0, 3)) {
+                const idx = actions.length;
+                actions.push(() => {
+                    hideSuggestDropdown();
+                    state.historyTopic = topic;
+                    if (input) input.value = '';
+                    state.historyQuery = '';
+                    document.getElementById('search-clear-btn')?.classList.add('hidden');
+                    document.getElementById('search-kbd-hint')?.classList.remove('hidden');
+                    loadHistory();
+                });
+                parts.push(`
+                    <button type="button" class="suggest-item" data-suggest-idx="${idx}" role="option">
+                        <div class="suggest-item-main">
+                            <div class="suggest-item-title">Filter by ${escapeHtml(topic)}</div>
+                        </div>
+                        <span class="mode-pill">Topic</span>
+                    </button>
+                `);
+            }
+        }
+
+        if (!actions.length) {
+            dd.innerHTML = `<div class="suggest-footer"><span>No instant matches for "${escapeHtml(query)}"</span><span>${escapeHtml(data.engine)} · ${escapeHtml(data.took_ms)} ms</span></div>`;
+            dd.classList.remove('hidden');
+            input.setAttribute('aria-expanded', 'true');
+            state.suggestActions = [];
+            state.suggestIndex = -1;
+            return;
+        }
+
+        parts.push(`<div class="suggest-footer"><span>↑↓ navigate · Enter select · Esc close</span><span>${escapeHtml(data.engine)} · ${escapeHtml(data.took_ms)} ms</span></div>`);
+        dd.innerHTML = parts.join('');
+        dd.classList.remove('hidden');
+        input.setAttribute('aria-expanded', 'true');
+        state.suggestActions = actions;
+        state.suggestIndex = -1;
+
+        dd.querySelectorAll('[data-suggest-idx]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const fn = state.suggestActions[Number(btn.dataset.suggestIdx)];
+                if (fn) fn();
+            });
+        });
+    } catch (err) {
+        if (err.name === 'AbortError') return;
+        hideSuggestDropdown();
+    }
+}
+
 async function loadHistory() {
     const list = document.getElementById('history-list');
+    const metaRow = document.getElementById('search-meta-row');
     if (!list) return;
     if (state.historyAbort) {
         state.historyAbort.abort();
@@ -561,7 +798,33 @@ async function loadHistory() {
         const params = new URLSearchParams({ limit: '15', sort: state.historySort || 'newest' });
         if (state.historyFilter) params.set('type', state.historyFilter);
         if (state.historyQuery) params.set('q', state.historyQuery);
-        const items = await apiJson(`/history?${params.toString()}`, { signal: state.historyAbort.signal });
+        if (state.historyTopic) params.set('topic', state.historyTopic);
+        const { data: items, headers } = await apiJsonWithMeta(`/history?${params.toString()}`, {
+            signal: state.historyAbort.signal,
+        });
+
+        if (metaRow) {
+            const total = headers.get('X-Total-Count');
+            const engine = headers.get('X-Search-Engine');
+            const tookMs = headers.get('X-Search-Time-Ms');
+            const leftParts = [];
+            if (total !== null) {
+                leftParts.push(`<span>${escapeHtml(total)} result${total === '1' ? '' : 's'}</span>`);
+            }
+            if (state.historyTopic) {
+                leftParts.push(`<button type="button" class="active-filter-chip" id="clear-topic-chip">Topic: ${escapeHtml(state.historyTopic)} &times;</button>`);
+            }
+            const rightParts = engine && tookMs !== null
+                ? `<span class="search-speed-pill">${escapeHtml(engine)} · ${escapeHtml(tookMs)} ms</span>`
+                : '';
+            metaRow.innerHTML = leftParts.length || rightParts ? `<div>${leftParts.join(' ')}</div>${rightParts}` : '';
+            document.getElementById('clear-topic-chip')?.addEventListener('click', () => {
+                state.historyTopic = '';
+                document.querySelectorAll('#mon-topics .topic-chip').forEach((c) => c.classList.remove('is-active'));
+                loadHistory();
+            });
+        }
+
         if (!items.length) {
             list.innerHTML = '<p class="empty-note">No analyses found for this filter yet.</p>';
             return;
@@ -574,7 +837,7 @@ async function loadHistory() {
                     <div class="alert-content" data-open-id="${escapeHtml(item.id)}" role="button" tabindex="0">
                         <h4>${escapeHtml(item.title)}</h4>
                         <p>${escapeHtml(item.credibility_label)} · ${escapeHtml(modeLabel(item.data_mode))} · ${escapeHtml(formatDate(item.created_at))}</p>
-                        ${item.snippet && state.historyQuery ? `<p class="input-help" style="margin:4px 0 0">${escapeHtml(item.snippet)}</p>` : ''}
+                        ${item.snippet && state.historyQuery ? `<p class="alert-snippet">${escapeHtml(item.snippet)}</p>` : ''}
                     </div>
                     <div class="alert-actions">
                         <button type="button" class="btn btn--outline btn--sm" data-open-id="${escapeHtml(item.id)}">View</button>
@@ -837,8 +1100,9 @@ async function runQuickClaimCheck() {
 function renderGaugeSvg(score) {
     const radius = 50;
     const circ = 2 * Math.PI * radius;
-    const offset = circ * (1 - Math.max(0, Math.min(100, score)) / 100);
-    const color = gaugeColor(score);
+    const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+    const offset = circ * (1 - clamped / 100);
+    const color = gaugeColor(clamped);
     return `
         <div class="score-gauge">
             <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -846,14 +1110,41 @@ function renderGaugeSvg(score) {
                 <circle class="gauge-fill" cx="60" cy="60" r="${radius}"
                     stroke="${color}"
                     stroke-dasharray="${circ.toFixed(1)}"
-                    stroke-dashoffset="${offset.toFixed(1)}"></circle>
+                    stroke-dashoffset="${circ.toFixed(1)}"
+                    data-target-offset="${offset.toFixed(1)}"></circle>
             </svg>
             <div class="gauge-label">
-                <div class="gauge-value" style="color:${color}">${escapeHtml(score)}</div>
+                <div class="gauge-value" style="color:${color}" data-target-score="${clamped}">0</div>
                 <div class="gauge-sub">/ 100</div>
             </div>
         </div>
     `;
+}
+
+function animateResultGauge(container) {
+    const fill = container?.querySelector('.gauge-fill');
+    const valEl = container?.querySelector('.gauge-value');
+    if (!fill || !valEl) return;
+    const targetOffset = fill.dataset.targetOffset;
+    const targetScore = Number(valEl.dataset.targetScore) || 0;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+        fill.setAttribute('stroke-dashoffset', targetOffset);
+        valEl.textContent = String(targetScore);
+        return;
+    }
+    window.requestAnimationFrame(() => {
+        fill.setAttribute('stroke-dashoffset', targetOffset);
+    });
+    const start = performance.now();
+    const dur = 580;
+    const tick = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        valEl.textContent = String(Math.round(eased * targetScore));
+        if (t < 1) window.requestAnimationFrame(tick);
+    };
+    window.requestAnimationFrame(tick);
 }
 
 function renderFactors(factors = []) {
@@ -1128,6 +1419,7 @@ function renderResult(result) {
                     <h3>${escapeHtml(result.title)}</h3>
                     <p class="result-summary">${escapeHtml(cred.summary)}</p>
                     <div class="result-toolbar">
+                        <button type="button" class="btn btn--outline btn--sm" id="copy-summary-btn">Copy Summary</button>
                         <button type="button" class="btn btn--outline btn--sm" id="export-json-btn">Export JSON</button>
                         <a href="/api/history/${encodeURIComponent(result.id)}/report?format=md" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Markdown Report</a>
                         <a href="/api/history/${encodeURIComponent(result.id)}/report?format=html" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">HTML Report</a>
@@ -1183,8 +1475,18 @@ function renderResult(result) {
         </div>
     `;
 
+    document.getElementById('copy-summary-btn')?.addEventListener('click', async () => {
+        const text = `Vero Report #${result.id}: ${result.title} — ${cred.score}/100 (${cred.label}). ${cred.summary || ''}`.trim();
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast('Report summary copied to clipboard.', 'success');
+        } catch (_) {
+            showToast('Could not access clipboard.', 'error');
+        }
+    });
     document.getElementById('export-json-btn')?.addEventListener('click', exportCurrentJson);
     document.getElementById('print-report-btn')?.addEventListener('click', () => window.print());
+    animateResultGauge(container);
     container.querySelectorAll('[data-feedback]').forEach((btn) => {
         btn.addEventListener('click', async () => {
             const verdict = btn.dataset.feedback;
