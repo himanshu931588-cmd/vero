@@ -35,9 +35,12 @@ const SAMPLES = {
 const state = {
     currentType: null,
     historyFilter: '',
+    historyQuery: '',
+    historySort: 'newest',
     lastResult: null,
     progressTimer: null,
     selectedFile: null,
+    searchTimer: null,
 };
 
 // ---------- Safe HTML / URL helpers ----------
@@ -294,6 +297,30 @@ function bindEvents() {
         loadMonitoring();
         loadHistory();
     });
+    document.getElementById('history-search-input')?.addEventListener('input', (e) => {
+        state.historyQuery = e.target.value.trim();
+        clearTimeout(state.searchTimer);
+        state.searchTimer = setTimeout(() => loadHistory(), 220);
+    });
+    document.getElementById('history-sort-select')?.addEventListener('change', (e) => {
+        state.historySort = e.target.value || 'newest';
+        loadHistory();
+    });
+
+    // Quick Verification Tools bindings
+    document.getElementById('check-domain-btn')?.addEventListener('click', runDomainCheck);
+    document.getElementById('domain-check-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runDomainCheck();
+    });
+    document.getElementById('load-sim-sample-btn')?.addEventListener('click', () => {
+        document.getElementById('sim-text-a').value =
+            'URGENT!! Forward this message to 10 groups tonight or your WhatsApp account will be deleted!';
+        document.getElementById('sim-text-b').value =
+            'ALERT!! Share this message with 10 groups before midnight or your WhatsApp account will be blocked!';
+        showToast('Variant samples loaded — click Compare Similarity.', 'success');
+    });
+    document.getElementById('compare-texts-btn')?.addEventListener('click', runSimilarityCheck);
+    document.getElementById('check-claim-btn')?.addEventListener('click', runQuickClaimCheck);
 
     // Escape closes loading modal
     document.addEventListener('keydown', (e) => {
@@ -473,6 +500,51 @@ async function loadMonitoring() {
         document.getElementById('mon-verified').textContent = data.verified_count;
         document.getElementById('mon-mixed').textContent = data.mixed_count;
         document.getElementById('mon-flagged').textContent = data.flagged_count;
+
+        const cacheBadge = document.getElementById('mon-cache-badge');
+        if (cacheBadge && data.cache_stats) {
+            cacheBadge.textContent = `Cache: ${data.cache_stats.active_entries || 0} active · ${data.cache_stats.total_hits || 0} hits`;
+        }
+
+        // 5-tier score distribution bar
+        const barEl = document.getElementById('mon-dist-bar');
+        const legendEl = document.getElementById('mon-dist-legend');
+        const dist = data.score_distribution || {};
+        const total = Math.max(1, Number(data.total_analyses) || 0);
+        const tiers = [
+            { key: 'verified_true', cls: 'verified-true', label: 'Verified True' },
+            { key: 'likely_true', cls: 'likely-true', label: 'Likely True' },
+            { key: 'mixed', cls: 'mixed', label: 'Mixed' },
+            { key: 'likely_false', cls: 'likely-false', label: 'Likely False' },
+            { key: 'verified_false', cls: 'verified-false', label: 'Verified False' },
+        ];
+        if (barEl) {
+            barEl.innerHTML = tiers
+                .map((t) => {
+                    const count = Number(dist[t.key] || 0);
+                    const pct = (count / total) * 100;
+                    return pct > 0
+                        ? `<div class="dist-seg ${t.cls}" style="width:${pct.toFixed(1)}%" title="${escapeHtml(t.label)}: ${count}"></div>`
+                        : '';
+                })
+                .join('');
+        }
+        if (legendEl) {
+            legendEl.innerHTML = tiers
+                .map((t) => `<span><strong>${Number(dist[t.key] || 0)}</strong> ${escapeHtml(t.label)}</span>`)
+                .join('');
+        }
+
+        // Top topics
+        const topicsEl = document.getElementById('mon-topics');
+        if (topicsEl) {
+            const topics = data.top_topics || [];
+            topicsEl.innerHTML = topics.length
+                ? topics
+                      .map((tp) => `<span class="topic-chip">${escapeHtml(tp.topic)} · ${escapeHtml(tp.count)}</span>`)
+                      .join('')
+                : '<span class="empty-note">Run a few analyses to see trending topics.</span>';
+        }
     } catch (_) {
         // Non-fatal
     }
@@ -482,8 +554,10 @@ async function loadHistory() {
     const list = document.getElementById('history-list');
     if (!list) return;
     try {
-        const query = state.historyFilter ? `?type=${encodeURIComponent(state.historyFilter)}&limit=15` : '?limit=15';
-        const items = await apiJson(`/history${query}`);
+        const params = new URLSearchParams({ limit: '15', sort: state.historySort || 'newest' });
+        if (state.historyFilter) params.set('type', state.historyFilter);
+        if (state.historyQuery) params.set('q', state.historyQuery);
+        const items = await apiJson(`/history?${params.toString()}`);
         if (!items.length) {
             list.innerHTML = '<p class="empty-note">No analyses found for this filter yet.</p>';
             return;
@@ -648,6 +722,110 @@ async function runSocialAnalysis(contentType) {
     }
 }
 
+// ---------- Quick Verification Tools ----------
+
+async function runDomainCheck() {
+    const input = document.getElementById('domain-check-input')?.value.trim() || '';
+    const out = document.getElementById('domain-tool-result');
+    if (!input || !out) {
+        showToast('Please enter a domain or URL to check.', 'error');
+        return;
+    }
+    try {
+        const data = await apiJson(`/domains/check?url=${encodeURIComponent(input)}`);
+        const cls =
+            data.credibility_rating === 'High'
+                ? 'likely-true'
+                : data.credibility_rating === 'Low'
+                ? 'verified-false'
+                : 'mixed';
+        out.classList.remove('hidden');
+        out.innerHTML = `
+            <div class="result-badges">
+                <span class="credibility-pill ${escapeHtml(cls)}">${escapeHtml(data.credibility_rating)} Credibility</span>
+                <span class="mode-pill">${escapeHtml(data.source_category)}</span>
+                ${data.is_punycode ? '<span class="tactic-chip">⚠ Punycode / Homograph</span>' : ''}
+            </div>
+            <p style="margin-top:8px"><strong>${escapeHtml(data.domain)}</strong> — ${escapeHtml(data.verification_status)}</p>
+            ${data.lookalike_warning ? `<div class="callout-note warn">${escapeHtml(data.lookalike_warning)}</div>` : ''}
+            ${(data.risk_signals || []).length ? `<ul class="clean-list">${data.risk_signals.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
+        `;
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function runSimilarityCheck() {
+    const textA = document.getElementById('sim-text-a')?.value.trim() || '';
+    const textB = document.getElementById('sim-text-b')?.value.trim() || '';
+    const out = document.getElementById('similarity-tool-result');
+    if (!textA || !textB || !out) {
+        showToast('Please enter both messages or articles to compare.', 'error');
+        return;
+    }
+    try {
+        const d = await apiJson('/analyze/similarity', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text_a: textA, text_b: textB }),
+        });
+        out.classList.remove('hidden');
+        out.innerHTML = `
+            <div class="result-badges">
+                <span class="credibility-pill ${d.combined_score >= 0.5 ? 'mixed' : 'likely-true'}">${escapeHtml(d.verdict)}</span>
+                <span class="mode-pill">Score: ${(Number(d.combined_score) * 100).toFixed(1)}%</span>
+            </div>
+            <div class="tool-result-grid">
+                <div class="mini-stat"><div class="mini-stat-label">TF-IDF Cosine</div><div class="mini-stat-value">${(Number(d.cosine_tfidf) * 100).toFixed(1)}%</div></div>
+                <div class="mini-stat"><div class="mini-stat-label">Jaccard 3-Gram</div><div class="mini-stat-value">${(Number(d.jaccard_3gram) * 100).toFixed(1)}%</div></div>
+                <div class="mini-stat"><div class="mini-stat-label">SimHash Similarity</div><div class="mini-stat-value">${(Number(d.simhash_similarity) * 100).toFixed(1)}%</div></div>
+                <div class="mini-stat"><div class="mini-stat-label">Hamming Distance</div><div class="mini-stat-value">${escapeHtml(d.simhash_hamming_distance)} / 64</div></div>
+            </div>
+        `;
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function runQuickClaimCheck() {
+    const claim = document.getElementById('quick-claim-input')?.value.trim() || '';
+    const sourceUrl = document.getElementById('quick-claim-source')?.value.trim() || '';
+    const out = document.getElementById('claim-tool-result');
+    if (!claim || claim.length < 10 || !out) {
+        showToast('Please enter at least 10 characters to check.', 'error');
+        return;
+    }
+    try {
+        const [claimRes, readRes] = await Promise.all([
+            apiJson('/analyze/claim', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ claim, source_url: sourceUrl || null, save: false }),
+            }),
+            apiJson('/analyze/readability', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: claim, max_summary_sentences: 2 }),
+            }),
+        ]);
+        const c = claimRes.credibility || {};
+        const tactics = claimRes.nlp?.manipulation_tactics || [];
+        out.classList.remove('hidden');
+        out.innerHTML = `
+            <div class="result-badges">
+                <span class="credibility-pill ${escapeHtml(c.css_class || 'mixed')}">${escapeHtml(c.score)}/100 · ${escapeHtml(c.label)}</span>
+                <span class="mode-pill">${escapeHtml(readRes.reading_level)}</span>
+                <span class="mode-pill">Flesch: ${escapeHtml(readRes.flesch_reading_ease)} · Grade ${escapeHtml(readRes.flesch_kincaid_grade)}</span>
+            </div>
+            <p style="margin-top:8px">${escapeHtml(c.summary)}</p>
+            ${tactics.length ? `<div class="tactic-chips">${tactics.map((t) => `<span class="tactic-chip">⚠ ${escapeHtml(t.tactic)}</span>`).join('')}</div>` : ''}
+            ${(readRes.extractive_summary || []).length ? `<div class="summary-box"><strong>Key Sentence(s):</strong> ${escapeHtml(readRes.extractive_summary.join(' '))}</div>` : ''}
+        `;
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
 // ---------- Rendering analysis results ----------
 
 function renderGaugeSvg(score) {
@@ -727,7 +905,8 @@ function renderTypeDetails(result) {
                         <div class="kv-row"><span class="kv-key">Status</span><span class="kv-val">${escapeHtml(s.verification_status)}</span></div>
                         ${meta.author ? `<div class="kv-row"><span class="kv-key">Author</span><span class="kv-val">${escapeHtml(meta.author)}</span></div>` : ''}
                         ${meta.published_at ? `<div class="kv-row"><span class="kv-key">Published</span><span class="kv-val">${escapeHtml(formatDate(meta.published_at))}</span></div>` : ''}
-                        <div class="kv-row"><span class="kv-key">Word Count</span><span class="kv-val">${escapeHtml(nlp.word_count)}</span></div>
+                        <div class="kv-row"><span class="kv-key">Word Count</span><span class="kv-val">${escapeHtml(nlp.word_count)}${nlp.read_time_minutes ? ` (~${escapeHtml(nlp.read_time_minutes)} min read)` : ''}</span></div>
+                        ${nlp.readability ? `<div class="kv-row"><span class="kv-key">Readability</span><span class="kv-val">Flesch ${escapeHtml(nlp.readability.flesch_reading_ease)} · Grade ${escapeHtml(nlp.readability.flesch_kincaid_grade)}</span></div>` : ''}
                     </div>
                 </div>
 
@@ -737,7 +916,15 @@ function renderTypeDetails(result) {
                     ${renderMeter('Sensationalism / Clickbait', nlp.sensational_score, true)}
                     ${renderMeter('Loaded Framing / Bias Cues', nlp.bias_score, true)}
                     <p class="input-help"><strong>Tone:</strong> ${escapeHtml(nlp.bias_label)} · <strong>Topics:</strong> ${escapeHtml((nlp.topics || []).join(', '))}</p>
+                    ${nlp.headline_gap_warning ? '<div class="callout-note warn">Headline is noticeably more sensational than the article body — read past the title.</div>' : ''}
+                    ${(nlp.manipulation_tactics || []).length ? `<div class="tactic-chips">${nlp.manipulation_tactics.map((t) => `<span class="tactic-chip">⚠ ${escapeHtml(t.tactic)}</span>`).join('')}</div>` : ''}
                 </div>
+
+                ${(nlp.extractive_summary || []).length ? `
+                <div class="detail-section full-width">
+                    <h4>📄 Extractive Summary</h4>
+                    <div class="summary-box">${escapeHtml(nlp.extractive_summary.join(' '))}</div>
+                </div>` : ''}
 
                 ${(nlp.claims || []).length ? `
                 <div class="detail-section full-width">
@@ -839,9 +1026,12 @@ function renderTypeDetails(result) {
                         <div class="kv-row"><span class="kv-key">Camera EXIF</span><span class="kv-val">${exif.has_exif ? escapeHtml([exif.camera_make, exif.camera_model].filter(Boolean).join(' ') || 'Present') : 'Not present'}</span></div>
                         <div class="kv-row"><span class="kv-key">Software Flags</span><span class="kv-val">${exif.editing_software_detected?.length ? escapeHtml(exif.editing_software_detected.join(', ')) : 'None detected'}</span></div>
                         <div class="kv-row"><span class="kv-key">AI Metadata</span><span class="kv-val">${exif.ai_metadata_detected?.length ? escapeHtml(exif.ai_metadata_detected.join(', ')) : 'None detected'}</span></div>
-                        <div class="kv-row"><span class="kv-key">ELA Risk</span><span class="kv-val">${escapeHtml(ela.risk_level)} (mean ${escapeHtml(ela.mean_error)}, σ ${escapeHtml(ela.stddev_error)})</span></div>
+                        <div class="kv-row"><span class="kv-key">ELA Risk</span><span class="kv-val">${escapeHtml(ela.risk_level)} (mean ${escapeHtml(ela.mean_error)}, σ ${escapeHtml(ela.stddev_error)}${ela.hotspot_ratio ? `, hotspot ${escapeHtml(ela.hotspot_ratio)}×` : ''})</span></div>
+                        <div class="kv-row"><span class="kv-key">C2PA Provenance</span><span class="kv-val">${d.provenance?.has_c2pa_credentials ? 'Detected' : 'None found'}</span></div>
+                        ${exif.timestamp_modified ? `<div class="kv-row"><span class="kv-key">Timestamp Flag</span><span class="kv-val">Modified after capture</span></div>` : ''}
                     </div>
                     <p class="input-help">${escapeHtml(ela.caveat)}</p>
+                    ${(d.similar_matches || []).length ? `<div class="callout-note warn">Matches prior analyzed image #${escapeHtml(d.similar_matches[0].id)} (${escapeHtml(d.similar_matches[0].match_type)}, distance ${escapeHtml(d.similar_matches[0].hamming_distance)}).</div>` : ''}
                 </div>
 
                 <div class="detail-section">
@@ -876,6 +1066,7 @@ function renderTypeDetails(result) {
                         <div class="kv-row"><span class="kv-key">Urgency Cues</span><span class="kv-val">${escapeHtml(pa.urgency_indicators)}</span></div>
                         <div class="kv-row"><span class="kv-key">Share Requests</span><span class="kv-val">${escapeHtml(pa.share_requests)}</span></div>
                         <div class="kv-row"><span class="kv-key">Hoax Phrases</span><span class="kv-val">${escapeHtml(pa.hoax_keywords)}</span></div>
+                        <div class="kv-row"><span class="kv-key">KYC / Scam Cues</span><span class="kv-val">${escapeHtml(pa.scam_keywords || 0)}</span></div>
                     </div>
                 </div>
 
@@ -885,6 +1076,7 @@ function renderTypeDetails(result) {
                         <div class="kv-row"><span class="kv-key">URLs Found</span><span class="kv-val">${escapeHtml(ls.total_urls)}</span></div>
                         <div class="kv-row"><span class="kv-key">Trusted Domains</span><span class="kv-val">${ls.trusted_domains?.length ? escapeHtml(ls.trusted_domains.join(', ')) : 'None'}</span></div>
                         <div class="kv-row"><span class="kv-key">Shortened URLs</span><span class="kv-val">${ls.shortened_urls?.length || 0}</span></div>
+                        <div class="kv-row"><span class="kv-key">Lookalike Links</span><span class="kv-val">${ls.lookalike_links?.length || 0}</span></div>
                         <div class="kv-row"><span class="kv-key">Suspicious Links</span><span class="kv-val">${ls.suspicious_links?.length || 0}</span></div>
                     </div>
                     ${(ls.suspicious_links || []).length ? `
@@ -924,13 +1116,22 @@ function renderResult(result) {
                     <div class="result-badges">
                         <span class="credibility-pill ${escapeHtml(cred.css_class)}">${escapeHtml(cred.label)}</span>
                         <span class="mode-pill">${escapeHtml(modeLabel(result.data_mode))}</span>
+                        ${result.cached ? '<span class="mode-pill">⚡ Cached</span>' : ''}
                         <span class="mode-pill">#${escapeHtml(result.id)} · ${escapeHtml(formatDate(result.created_at))}</span>
                     </div>
                     <h3>${escapeHtml(result.title)}</h3>
                     <p class="result-summary">${escapeHtml(cred.summary)}</p>
                     <div class="result-toolbar">
-                        <button type="button" class="btn btn--outline btn--sm" id="export-json-btn">⬇ Export JSON</button>
-                        <button type="button" class="btn btn--outline btn--sm" id="print-report-btn">🖨 Print Report</button>
+                        <button type="button" class="btn btn--outline btn--sm" id="export-json-btn">⬇ JSON</button>
+                        <a href="/api/history/${encodeURIComponent(result.id)}/report?format=md" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">⬇ Markdown</a>
+                        <a href="/api/history/${encodeURIComponent(result.id)}/report?format=html" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">↗ HTML Report</a>
+                        <button type="button" class="btn btn--outline btn--sm" id="print-report-btn">🖨 Print</button>
+                    </div>
+                    <div class="feedback-row">
+                        <span class="feedback-label">Was this assessment accurate?</span>
+                        <button type="button" class="btn btn--outline btn--sm" data-feedback="accurate">👍 Accurate</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-feedback="needs_review">🤔 Needs Review</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-feedback="inaccurate">👎 Inaccurate</button>
                     </div>
                 </div>
             </div>
@@ -978,6 +1179,22 @@ function renderResult(result) {
 
     document.getElementById('export-json-btn')?.addEventListener('click', exportCurrentJson);
     document.getElementById('print-report-btn')?.addEventListener('click', () => window.print());
+    container.querySelectorAll('[data-feedback]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const verdict = btn.dataset.feedback;
+            try {
+                await apiJson(`/history/${encodeURIComponent(result.id)}/feedback`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ verdict }),
+                });
+                showToast(`Thanks! Feedback recorded: ${verdict}.`, 'success');
+                container.querySelectorAll('[data-feedback]').forEach((b) => (b.disabled = true));
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        });
+    });
 
     container.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
