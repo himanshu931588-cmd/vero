@@ -28,6 +28,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     rate_limiter.reset()
     with TestClient(app) as c:
         yield c
+    test_db.close()
 
 
 def _make_image_bytes(
@@ -491,7 +492,116 @@ def test_database_v1_migration_preserves_existing_records(tmp_path: Path):
     conn.close()
 
     migrated = Database(db_file, allow_seeding=False)
-    assert migrated.get_schema_version() == 2
+    assert migrated.get_schema_version() == 3
+    assert migrated.fts_enabled is True
     items = migrated.list_history()
     assert len(items) == 1
     assert items[0]["title"] == "Legacy Record"
+    # Backfilled FTS5 index immediately finds pre-existing v1 records
+    found, total, engine, _ = migrated.search_history_fast(query="Legacy", sort="relevance", include_snippets=True)
+    assert total == 1
+    assert found[0]["title"] == "Legacy Record"
+    assert engine == "fts5"
+    migrated.close()
+
+
+# ---------- Fast FTS5 Search, Autocomplete, L1/L2 Cache & Batch Reuse ----------
+
+def test_unified_fts5_search_suggest_and_like_fallback(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    r1 = client.post(
+        "/api/analyze/news",
+        json={
+            "content_type": "text",
+            "content": "According to official RBI press release, digital currency pilot expands across major Indian banks.",
+        },
+    )
+    r2 = client.post(
+        "/api/analyze/social",
+        json={
+            "content_type": "whatsapp",
+            "content": "=HYPERLINK(\"http://evil\") URGENT forward about free electricity subsidy from fake-portal.xyz!",
+        },
+    )
+    assert r1.status_code == 200 and r2.status_code == 200
+
+    # Unified FTS5 BM25 relevance search with prefix match
+    uni = client.get("/api/search?q=curr&sort=relevance")
+    assert uni.status_code == 200
+    body = uni.json()
+    assert body["total"] >= 1
+    assert body["engine"].startswith("fts5")
+    assert "took_ms" in body and body["took_ms"] >= 0
+    assert uni.headers["X-Search-Engine"].startswith("fts5")
+    assert "X-Search-Time-Ms" in uni.headers
+    assert any(item["id"] == r1.json()["id"] for item in body["items"])
+
+    # Repeated identical search hits in-memory search micro-cache
+    uni_cached = client.get("/api/search?q=curr&sort=relevance")
+    assert uni_cached.json()["engine"].endswith("+cache")
+
+    # Domain fragment & punctuation fallback still returns accurate results
+    dom_frag = client.get("/api/search?q=pib.gov")
+    assert dom_frag.status_code == 200
+    assert dom_frag.json()["engine"].startswith("like_fallback")
+    assert dom_frag.json()["total"] >= 1
+
+    formula_search = client.get("/api/search?q==HYPERLINK")
+    assert formula_search.status_code == 200
+    assert formula_search.json()["total"] == 1
+
+    # Instant autocomplete suggests analyses, curated domains, and topics
+    sug = client.get("/api/search/suggest?q=reut")
+    assert sug.status_code == 200
+    s_body = sug.json()
+    assert any(d["domain"] == "reuters.com" for d in s_body["domains"])
+
+    # Topic filter narrows results cleanly
+    topic_res = client.get("/api/history/search?topic=Economy")
+    assert topic_res.status_code == 200
+    assert topic_res.json()["total"] >= 1
+
+    # Admin-protected FTS5 index rebuild
+    from dataclasses import replace
+    from app.config import settings as real_settings
+
+    monkeypatch.setattr("app.main.settings", replace(real_settings, admin_api_key="rebuild-key"))
+    assert client.post("/api/search/rebuild").status_code == 403
+    ok = client.post("/api/search/rebuild", headers={"X-Admin-Key": "rebuild-key"})
+    assert ok.status_code == 200
+    assert ok.json()["rebuilt"] is True
+
+
+def test_l1_l2_cache_stats_and_batch_cache_reuse(client: TestClient):
+    msg = "According to an official ISRO release, the weather satellite entered target orbit successfully."
+    r1 = client.post("/api/analyze/news", json={"content_type": "text", "content": msg})
+    r2 = client.post("/api/analyze/news", json={"content_type": "text", "content": msg})
+    assert r1.status_code == 200 and r1.json()["cached"] is False
+    assert r2.status_code == 200 and r2.json()["cached"] is True
+
+    health = client.get("/api/health").json()
+    assert health["database"]["fts5_enabled"] is True
+    assert health["cache"]["l1_hits"] >= 1
+    assert health["cache"]["hit_rate_pct"] > 0
+
+    # Batch endpoint reuses cached item cleanly
+    batch = client.post(
+        "/api/analyze/batch",
+        json={
+            "save": False,
+            "items": [
+                {"item_type": "news_text", "content": msg},
+                {"item_type": "whatsapp", "content": "URGENT share this message to 10 groups right now!"},
+            ],
+        },
+    )
+    assert batch.status_code == 200
+    b_body = batch.json()
+    assert b_body["results"][0]["result"]["cached"] is True
+    assert b_body["results"][1]["result"]["cached"] is False
+
+
+def test_gzip_compression_and_pool_cleanup(client: TestClient):
+    res = client.get("/api/config", headers={"Accept-Encoding": "gzip"})
+    assert res.status_code == 200
+    assert res.headers.get("content-encoding") == "gzip"
+

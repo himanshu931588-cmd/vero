@@ -24,6 +24,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     rate_limiter.reset()
     with TestClient(app) as c:
         yield c
+    test_db.close()
 
 
 # ---------- Readability & Summarization ----------
@@ -178,3 +179,27 @@ def test_api_similarity_readability_and_reports(client: TestClient):
     assert md_res.status_code == 200 and "# Vero Verification Report" in md_res.text
     assert txt_res.status_code == 200 and "VERO VERIFICATION REPORT" in txt_res.text
     assert html_res.status_code == 200 and "<!DOCTYPE html>" in html_res.text
+
+
+def test_static_theme_assets_and_cream_grey_report(client: TestClient):
+    css_res = client.get("/static/fairytale.css")
+    js_res = client.get("/static/fairytale.js")
+    assert css_res.status_code == 200
+    assert js_res.status_code == 200
+    assert "#f6f2ea" in css_res.text
+
+    sample = {
+        "id": 99,
+        "analysis_type": "news",
+        "title": "Cream Theme Report",
+        "input_preview": "Clean verification summary.",
+        "credibility": {"score": 84, "label": "Likely True", "summary": "Credible.", "factors": []},
+        "recommendations": [],
+        "educational_tips": [],
+        "fact_check_links": [],
+        "data_mode": "live_backend",
+        "created_at": "2027-01-01T00:00:00+00:00",
+    }
+    html_out = render_html_report(sample)
+    assert "#f6f2ea" in html_out
+    assert "#fffdf8" in html_out
