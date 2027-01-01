@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import socket
 from urllib.parse import urljoin, urlparse
@@ -9,6 +10,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from app.config import settings
+from app.services.http_client import get_http_client
 
 ALLOWED_HTTP_PORTS = {None, 80, 443}
 
@@ -26,8 +28,8 @@ def _assert_ip_is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> N
         raise UnsafeUrlError("Private, loopback, or reserved IP addresses are not allowed.")
 
 
-def normalize_and_validate_url(raw_url: str, *, allow_any_port: bool = False) -> str:
-    """Validate URL syntax and ensure it targets a public HTTP(S) host."""
+def _parse_and_check_url_syntax(raw_url: str, *, allow_any_port: bool = False) -> tuple[str, str]:
+    """Validate URL syntax synchronously and return (normalized_url, lower_hostname)."""
     url = raw_url.strip()
     if not url:
         raise UnsafeUrlError("URL cannot be empty.")
@@ -63,7 +65,20 @@ def normalize_and_validate_url(raw_url: str, *, allow_any_port: bool = False) ->
     if parsed.username or parsed.password:
         raise UnsafeUrlError("URLs containing embedded credentials are not allowed.")
 
+    return url, lower_host
+
+
+def normalize_and_validate_url(raw_url: str, *, allow_any_port: bool = False) -> str:
+    """Validate URL syntax and ensure it targets a public HTTP(S) host."""
+    url, lower_host = _parse_and_check_url_syntax(raw_url, allow_any_port=allow_any_port)
     _assert_public_host(lower_host)
+    return url
+
+
+async def async_normalize_and_validate_url(raw_url: str, *, allow_any_port: bool = False) -> str:
+    """Validate URL syntax and resolve DNS in a worker thread to avoid blocking the event loop."""
+    url, lower_host = _parse_and_check_url_syntax(raw_url, allow_any_port=allow_any_port)
+    await asyncio.to_thread(_assert_public_host, lower_host)
     return url
 
 
@@ -126,7 +141,7 @@ async def safe_fetch_bytes(
 
     Returns (content_bytes, final_url, content_type).
     """
-    current_url = normalize_and_validate_url(url)
+    current_url = await async_normalize_and_validate_url(url)
     headers = {
         "User-Agent": (
             f"Mozilla/5.0 (compatible; VeroFactCheckBot/{settings.app_version}; "
@@ -137,36 +152,36 @@ async def safe_fetch_bytes(
     }
 
     req_timeout = httpx.Timeout(timeout or settings.request_timeout, connect=5.0)
-    async with httpx.AsyncClient(timeout=req_timeout, follow_redirects=False) as client:
-        for _ in range(max_redirects + 1):
-            async with client.stream("GET", current_url, headers=headers) as response:
-                if response.status_code in {301, 302, 303, 307, 308}:
-                    location = response.headers.get("location")
-                    if not location:
-                        raise httpx.HTTPError("Redirect response missing Location header.")
-                    next_url = urljoin(current_url, location)
-                    current_url = normalize_and_validate_url(next_url)
-                    continue
+    client = get_http_client()
+    for _ in range(max_redirects + 1):
+        async with client.stream("GET", current_url, headers=headers, timeout=req_timeout) as response:
+            if response.status_code in {301, 302, 303, 307, 308}:
+                location = response.headers.get("location")
+                if not location:
+                    raise httpx.HTTPError("Redirect response missing Location header.")
+                next_url = urljoin(current_url, location)
+                current_url = await async_normalize_and_validate_url(next_url)
+                continue
 
-                response.raise_for_status()
+            response.raise_for_status()
 
-                content_length = response.headers.get("content-length")
-                if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+            content_length = response.headers.get("content-length")
+            if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+                raise ValueError(
+                    f"Remote content exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB)."
+                )
+
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
                     raise ValueError(
                         f"Remote content exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB)."
                     )
+                chunks.append(chunk)
 
-                chunks: list[bytes] = []
-                total = 0
-                async for chunk in response.aiter_bytes():
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise ValueError(
-                            f"Remote content exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB)."
-                        )
-                    chunks.append(chunk)
-
-                content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-                return b"".join(chunks), str(response.url), content_type
+            content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            return b"".join(chunks), str(response.url), content_type
 
     raise ValueError("Too many redirects while fetching the URL.")
