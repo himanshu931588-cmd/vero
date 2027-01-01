@@ -61,6 +61,12 @@ def cmd_clear_cache() -> int:
     return 0
 
 
+def cmd_rebuild_search() -> int:
+    ok = db.rebuild_search_index()
+    print("Rebuilt and optimized FTS5 search index" if ok else "FTS5 search index is unavailable")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Vero SQLite maintenance tool")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -70,6 +76,7 @@ def main() -> int:
     p_bak.add_argument("--output", default=str(ROOT / "data" / f"vero-backup-{stamp}.db"))
     sub.add_parser("vacuum", help="Run VACUUM and ANALYZE on the SQLite database")
     sub.add_parser("clear-cache", help="Clear cached analysis entries")
+    sub.add_parser("rebuild-search", help="Rebuild and optimize the SQLite FTS5 search index")
 
     args = parser.parse_args()
     if args.command == "status":
@@ -80,6 +87,8 @@ def main() -> int:
         return cmd_vacuum()
     if args.command == "clear-cache":
         return cmd_clear_cache()
+    if args.command == "rebuild-search":
+        return cmd_rebuild_search()
     return 1
 
 
