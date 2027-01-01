@@ -300,12 +300,9 @@ TEAM_DATA = [
     {
         "name": "Himanshu Mishra",
         "role": "Co-Founder & Team Leader",
-        "education": "B.Tech Computer Science Engineering — 2nd Year",
+        "education": "B.Tech CSE — 2nd Year",
         "status": "Current Student",
-        "description": (
-            "Leading platform development, frontend experience, and YouTube analysis "
-            "architecture for accessible misinformation verification."
-        ),
+        "description": "Leads frontend, product design, and YouTube analysis.",
         "contributions": [
             "Platform vision & frontend interface",
             "YouTube video analysis workflow",
@@ -316,12 +313,9 @@ TEAM_DATA = [
     {
         "name": "Faisal Akhtar Khan",
         "role": "Co-Founder & Backend Lead",
-        "education": "B.Tech AI & Data Science — 2nd Year",
+        "education": "B.Tech AI & DS — 2nd Year",
         "status": "Current Student",
-        "description": (
-            "Architecting the Python backend services, NLP analysis pipelines, "
-            "and multi-source fact-checking integrations."
-        ),
+        "description": "Builds the Python API, NLP pipelines, and fact-checking.",
         "contributions": [
             "FastAPI REST backend architecture",
             "News article extraction & NLP analysis",
@@ -332,12 +326,9 @@ TEAM_DATA = [
     {
         "name": "Aditya Kumar",
         "role": "Database & Operations Lead",
-        "education": "2nd Year Engineering Student",
+        "education": "B.Tech — 2nd Year",
         "status": "Current Student",
-        "description": (
-            "Managing database persistence, image forensics pipelines, "
-            "WhatsApp forward detection, and live monitoring dashboards."
-        ),
+        "description": "Handles SQLite storage, image forensics, and monitoring.",
         "contributions": [
             "SQLite analysis history & monitoring store",
             "Image forensics & OCR pipeline",
