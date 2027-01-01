@@ -199,176 +199,21 @@ h2 {
 
 .hero {
   position: relative;
-  padding: 54px 0 96px !important;
+  padding: 54px 0 64px !important;
   overflow: hidden;
-  perspective: 1400px;
 }
 
 .hero .eyebrow {
-  background: linear-gradient(135deg, var(--primary-soft), rgba(243, 154, 197, 0.16));
+  background: var(--primary-soft);
   border: 1px solid var(--fairy-card-border);
   backdrop-filter: blur(10px);
-  color: var(--fairy-gold);
-  box-shadow: 0 0 22px var(--fairy-glow);
+  color: var(--text-secondary);
 }
 
 [data-theme="light"] .hero .eyebrow,
 :root:not([data-theme="dark"]) .hero .eyebrow {
   color: #4f5258;
 }
-
-.fairy-stage {
-  position: relative;
-  width: 100%;
-  min-height: 290px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 18px;
-  transform-style: preserve-3d;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.fairy-orb-halo {
-  position: absolute;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--fairy-glow) 0%, rgba(170, 173, 178, 0.22) 45%, transparent 72%);
-  filter: blur(12px);
-  transform: translateZ(-40px);
-  animation: haloBreath 5s ease-in-out infinite;
-}
-
-@keyframes haloBreath {
-  0%, 100% { transform: translateZ(-40px) scale(0.94); opacity: 0.72; }
-  50%      { transform: translateZ(-40px) scale(1.1); opacity: 1; }
-}
-
-.fairy-ring {
-  position: absolute;
-  border-radius: 50%;
-  border: 1.5px solid var(--fairy-gold);
-  transform-style: preserve-3d;
-  box-shadow: 0 0 18px var(--fairy-glow), inset 0 0 18px var(--fairy-glow);
-  pointer-events: none;
-}
-
-.fairy-ring--outer {
-  width: 244px;
-  height: 244px;
-  border-color: rgba(130, 122, 108, 0.56);
-  animation: ringSpinOuter 18s linear infinite;
-}
-
-.fairy-ring--mid {
-  width: 196px;
-  height: 196px;
-  border-style: dashed;
-  border-color: rgba(145, 148, 154, 0.6);
-  animation: ringSpinMid 13s linear infinite reverse;
-}
-
-.fairy-ring--inner {
-  width: 148px;
-  height: 148px;
-  border-color: rgba(175, 168, 155, 0.66);
-  animation: ringSpinInner 10s linear infinite;
-}
-
-.ring-gem {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fffdf8, #b8b0a1);
-  box-shadow: 0 0 14px var(--fairy-gold), 0 0 24px rgba(158, 163, 170, 0.5);
-}
-
-@keyframes ringSpinOuter {
-  from { transform: rotateX(68deg) rotateY(14deg) rotateZ(0deg); }
-  to   { transform: rotateX(68deg) rotateY(14deg) rotateZ(360deg); }
-}
-
-@keyframes ringSpinMid {
-  from { transform: rotateX(58deg) rotateY(-28deg) rotateZ(0deg); }
-  to   { transform: rotateX(58deg) rotateY(-28deg) rotateZ(360deg); }
-}
-
-@keyframes ringSpinInner {
-  from { transform: rotateX(75deg) rotateY(32deg) rotateZ(0deg); }
-  to   { transform: rotateX(75deg) rotateY(32deg) rotateZ(360deg); }
-}
-
-/* Floating 3D Crystal Castle / Citadel */
-.fairy-crystal-core {
-  position: relative;
-  width: 170px;
-  height: 210px;
-  transform: translateZ(48px);
-  animation: gentleFloat 5.5s ease-in-out infinite;
-  filter: drop-shadow(0 18px 28px rgba(10, 2, 30, 0.45)) drop-shadow(0 0 24px var(--fairy-glow));
-}
-
-.fairy-crystal-core svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.lantern-orb {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fffdf8, #cfc7b8 62%, rgba(207, 199, 184, 0) 100%);
-  box-shadow: 0 0 16px rgba(175, 166, 150, 0.65), 0 0 30px rgba(158, 163, 170, 0.4);
-  pointer-events: none;
-}
-
-.lantern-orb--1 { top: 20%; left: 10%; animation: floatOrb 6.4s ease-in-out infinite; transform: translateZ(65px); }
-.lantern-orb--2 { top: 14%; right: 12%; width: 18px; height: 18px; animation: floatOrb 7.2s ease-in-out infinite -2s; transform: translateZ(75px); }
-.lantern-orb--3 { bottom: 18%; left: 16%; width: 10px; height: 10px; animation: floatOrb 5.4s ease-in-out infinite -1s; transform: translateZ(50px); }
-.lantern-orb--4 { bottom: 22%; right: 16%; width: 12px; height: 12px; animation: floatOrb 6.8s ease-in-out infinite -3.2s; transform: translateZ(85px); }
-
-@keyframes gentleFloat {
-  0%, 100% { transform: translateZ(48px) translateY(0px); }
-  50%      { transform: translateZ(48px) translateY(-14px); }
-}
-
-@keyframes floatOrb {
-  0%, 100% { transform: translateY(0) translateX(0) scale(0.95); opacity: 0.72; }
-  50%      { transform: translateY(-18px) translateX(8px) scale(1.18); opacity: 1; }
-}
-
-/* Layered Storybook Horizon Silhouette at bottom of Hero */
-.fairy-horizon {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
-  height: 110px;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.fairy-horizon svg {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 110px;
-  display: block;
-}
-
-.fairy-hill-back { fill: var(--fairy-hill-1); }
-.fairy-hill-front { fill: var(--fairy-hill-2); }
-.fairy-castle-fill { fill: var(--fairy-castle); opacity: 0.78; }
 
 .hero .container {
   position: relative;
@@ -592,36 +437,16 @@ h2 {
 /* ---------- Reduced Motion Accessibility ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .fairy-aurora,
-  .fairy-ring,
-  .fairy-crystal-core,
-  .lantern-orb,
-  .brand-mark,
-  .section .container > h2::after {
+  .fairy-aurora {
     animation: none !important;
   }
   .fairy-reveal {
     opacity: 1 !important;
     transform: none !important;
   }
-  #fairy-sky {
-    display: none;
-  }
 }
 
 /* ---------- Responsive Polish ---------- */
-
-@media (max-width: 768px) {
-  .fairy-stage {
-    min-height: 230px;
-  }
-  .fairy-ring--outer { width: 196px; height: 196px; }
-  .fairy-ring--mid { width: 158px; height: 158px; }
-  .fairy-ring--inner { width: 122px; height: 122px; }
-  .fairy-crystal-core { width: 132px; height: 164px; }
-  .fairy-horizon { height: 76px; }
-  .fairy-horizon svg { height: 76px; }
-}
 
 /* ---------- v2.3 Quick Tools, Insights, Search & Feedback ---------- */
 
