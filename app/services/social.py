@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, Dict, List
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ from app.services.factcheck import (
     search_google_fact_check,
 )
 from app.services.scoring import build_credibility
-from app.services.text_nlp import analyze_text_signals, count_phrase_hits
+from app.services.text_nlp import _compile_phrase_map, _match_compiled, analyze_text_signals
 
 URGENCY_PATTERNS = [
     "urgent", "breaking", "immediately", "quickly", "emergency", "alert",
@@ -59,22 +60,34 @@ SUSPICIOUS_URL_TOKENS = {
 }
 
 
+ALERT_EMOJI_RE = re.compile(r"[🚨⚠️❗‼️🔴📢👉👇🔥💯]+")
+CHAIN_QUOTA_RE = re.compile(r"(share|forward|send).{0,25}(\d+|all|every|maximum)\s*(group|friend|people|contact)")
+
+_URGENCY_COMPILED = _compile_phrase_map(URGENCY_PATTERNS)
+_SHARE_COMPILED = _compile_phrase_map(SHARE_PATTERNS)
+_HOAX_COMPILED = _compile_phrase_map(HOAX_PATTERNS)
+_SCAM_COMPILED = _compile_phrase_map(FINANCIAL_SCAM_PATTERNS)
+
+
 async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
     """Analyze a WhatsApp forward or social media post for misinformation and scam patterns."""
     text = content.strip()
     if len(text) < 5:
         raise ValueError("Please provide more text to analyze.")
 
+    # Kick off external fact-check lookup concurrently with local NLP/pattern analysis
+    fc_task = asyncio.create_task(search_google_fact_check(text))
+
     text_lower = text.lower()
     nlp = analyze_text_signals(text)
 
-    urgency_hits = count_phrase_hits(text_lower, URGENCY_PATTERNS)
-    share_hits = count_phrase_hits(text_lower, SHARE_PATTERNS)
-    hoax_hits = count_phrase_hits(text_lower, HOAX_PATTERNS)
-    scam_hits = count_phrase_hits(text_lower, FINANCIAL_SCAM_PATTERNS)
+    urgency_hits = _match_compiled(text_lower, _URGENCY_COMPILED)
+    share_hits = _match_compiled(text_lower, _SHARE_COMPILED)
+    hoax_hits = _match_compiled(text_lower, _HOAX_COMPILED)
+    scam_hits = _match_compiled(text_lower, _SCAM_COMPILED)
 
     # Check emojis commonly used in viral forwards
-    alert_emojis = len(re.findall(r"[🚨⚠️❗‼️🔴📢👉👇🔥💯]+", text))
+    alert_emojis = len(ALERT_EMOJI_RE.findall(text))
 
     # URL analysis (never auto-fetches untrusted spam links to prevent tracking/SSRF)
     suspicious_links: List[Dict[str, str]] = []
@@ -129,7 +142,7 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
         chain_confidence += min(45, len(scam_hits) * 22)
         characteristics.append("Matches financial, OTP, KYC, or utility-disconnection scam patterns")
 
-    if re.search(r"(share|forward|send).{0,25}(\d+|all|every|maximum)\s*(group|friend|people|contact)", text_lower):
+    if CHAIN_QUOTA_RE.search(text_lower):
         chain_confidence += 25
         characteristics.append("Uses classic chain-quota forwarding instruction")
 
@@ -278,7 +291,7 @@ async def analyze_social(content_type: str, content: str) -> Dict[str, Any]:
         )
 
     fc_links = build_fact_check_links(text, prioritize_indian=True)
-    fc_matches = await search_google_fact_check(text)
+    fc_matches = await fc_task
     fc_factor = evaluate_fact_check_matches(fc_matches)
     if fc_factor:
         factors.append(fc_factor)
