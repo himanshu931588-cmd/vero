@@ -41,6 +41,7 @@ const state = {
     progressTimer: null,
     selectedFile: null,
     searchTimer: null,
+    historyAbort: null,
 };
 
 // ---------- Safe HTML / URL helpers ----------
@@ -300,7 +301,7 @@ function bindEvents() {
     document.getElementById('history-search-input')?.addEventListener('input', (e) => {
         state.historyQuery = e.target.value.trim();
         clearTimeout(state.searchTimer);
-        state.searchTimer = setTimeout(() => loadHistory(), 220);
+        state.searchTimer = setTimeout(() => loadHistory(), 100);
     });
     document.getElementById('history-sort-select')?.addEventListener('change', (e) => {
         state.historySort = e.target.value || 'newest';
@@ -552,11 +553,15 @@ async function loadMonitoring() {
 async function loadHistory() {
     const list = document.getElementById('history-list');
     if (!list) return;
+    if (state.historyAbort) {
+        state.historyAbort.abort();
+    }
+    state.historyAbort = new AbortController();
     try {
         const params = new URLSearchParams({ limit: '15', sort: state.historySort || 'newest' });
         if (state.historyFilter) params.set('type', state.historyFilter);
         if (state.historyQuery) params.set('q', state.historyQuery);
-        const items = await apiJson(`/history?${params.toString()}`);
+        const items = await apiJson(`/history?${params.toString()}`, { signal: state.historyAbort.signal });
         if (!items.length) {
             list.innerHTML = '<p class="empty-note">No analyses found for this filter yet.</p>';
             return;
@@ -569,6 +574,7 @@ async function loadHistory() {
                     <div class="alert-content" data-open-id="${escapeHtml(item.id)}" role="button" tabindex="0">
                         <h4>${escapeHtml(item.title)}</h4>
                         <p>${escapeHtml(item.credibility_label)} · ${escapeHtml(modeLabel(item.data_mode))} · ${escapeHtml(formatDate(item.created_at))}</p>
+                        ${item.snippet && state.historyQuery ? `<p class="input-help" style="margin:4px 0 0">${escapeHtml(item.snippet)}</p>` : ''}
                     </div>
                     <div class="alert-actions">
                         <button type="button" class="btn btn--outline btn--sm" data-open-id="${escapeHtml(item.id)}">View</button>
@@ -586,6 +592,7 @@ async function loadHistory() {
             el.addEventListener('click', () => deleteHistoryRecord(el.dataset.deleteId));
         });
     } catch (err) {
+        if (err.name === 'AbortError') return;
         list.innerHTML = `<p class="empty-note">Could not load history: ${escapeHtml(err.message)}</p>`;
     }
 }
