@@ -368,6 +368,53 @@
 
             <!-- Results Area -->
             <div id="analysis-results" class="analysis-results hidden" aria-live="polite"></div>
+
+            <!-- Quick Verification Utilities (Domain Check, Similarity, Claim/Readability) -->
+            <div class="input-section quick-tools-card" id="quick-tools">
+                <div class="quick-tools-head">
+                    <h3>⚡ Quick Verification Tools</h3>
+                    <p class="input-help" style="margin:0">Instant checks powered by the Python backend — no full upload required.</p>
+                </div>
+                <div class="input-tabs" role="tablist">
+                    <button type="button" class="tab-btn active" data-tab="domain-tool" role="tab">Domain &amp; Lookalike</button>
+                    <button type="button" class="tab-btn" data-tab="similarity-tool" role="tab">Compare Forwards</button>
+                    <button type="button" class="tab-btn" data-tab="claim-tool" role="tab">Quick Claim &amp; Readability</button>
+                </div>
+
+                <div class="tab-content active" data-content="domain-tool">
+                    <label for="domain-check-input" class="form-label">Domain or URL to Inspect</label>
+                    <div class="input-group">
+                        <input type="text" id="domain-check-input" placeholder="e.g. reutrs.com or https://pib.gov.in.claim-bonus.xyz" class="form-control">
+                        <button type="button" id="check-domain-btn" class="btn btn--primary">Check Domain</button>
+                    </div>
+                    <div id="domain-tool-result" class="tool-result hidden"></div>
+                </div>
+
+                <div class="tab-content" data-content="similarity-tool">
+                    <div class="label-row">
+                        <label class="form-label">Compare Two Messages / Articles</label>
+                        <button type="button" class="chip-btn" id="load-sim-sample-btn">Load Variant Sample</button>
+                    </div>
+                    <div class="two-col-inputs">
+                        <textarea id="sim-text-a" class="form-control" rows="4" placeholder="Paste first message or article..."></textarea>
+                        <textarea id="sim-text-b" class="form-control" rows="4" placeholder="Paste second message or article..."></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" id="compare-texts-btn" class="btn btn--primary">Compare Similarity</button>
+                    </div>
+                    <div id="similarity-tool-result" class="tool-result hidden"></div>
+                </div>
+
+                <div class="tab-content" data-content="claim-tool">
+                    <label for="quick-claim-input" class="form-label">Claim or Passage</label>
+                    <textarea id="quick-claim-input" class="form-control" rows="3" placeholder="Paste a single claim or paragraph to score credibility, readability &amp; get an extractive summary..."></textarea>
+                    <div class="input-group mt-16">
+                        <input type="text" id="quick-claim-source" class="form-control" placeholder="Optional source URL (e.g. https://www.reuters.com)">
+                        <button type="button" id="check-claim-btn" class="btn btn--primary">Verify Claim</button>
+                    </div>
+                    <div id="claim-tool-result" class="tool-result hidden"></div>
+                </div>
+            </div>
         </div>
     </section>
 
@@ -458,6 +505,23 @@
                     </div>
                 </div>
 
+                <div class="monitoring-insights">
+                    <div class="history-panel insight-card">
+                        <div class="insight-head">
+                            <h4>5-Tier Score Distribution</h4>
+                            <span class="mode-pill" id="mon-cache-badge">Cache: —</span>
+                        </div>
+                        <div class="dist-bar" id="mon-dist-bar" aria-label="Score distribution bar"></div>
+                        <div class="dist-legend" id="mon-dist-legend"></div>
+                    </div>
+                    <div class="history-panel insight-card">
+                        <h4>Top Analyzed Topics</h4>
+                        <div class="topic-chips" id="mon-topics">
+                            <span class="empty-note">Loading topics…</span>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="history-panel">
                     <div class="history-toolbar">
                         <h3>Recent Checks</h3>
@@ -469,6 +533,17 @@
                             <button type="button" class="filter-btn" data-filter="social">Social</button>
                             <button type="button" class="btn btn--outline btn--sm" id="refresh-history-btn">↻ Refresh</button>
                         </div>
+                    </div>
+                    <div class="history-search-row">
+                        <input type="search" id="history-search-input" class="form-control" placeholder="Search saved checks by title, preview, or domain…">
+                        <select id="history-sort-select" class="form-control history-sort" aria-label="Sort history">
+                            <option value="newest">Newest First</option>
+                            <option value="oldest">Oldest First</option>
+                            <option value="score_asc">Lowest Score First</option>
+                            <option value="score_desc">Highest Score First</option>
+                        </select>
+                        <a href="/api/export?format=csv" class="btn btn--outline btn--sm" target="_blank" rel="noopener noreferrer">⬇ CSV</a>
+                        <a href="/api/export?format=json" class="btn btn--outline btn--sm" target="_blank" rel="noopener noreferrer">⬇ JSON</a>
                     </div>
                     <div class="alert-list" id="history-list">
                         <p class="empty-note">Loading history…</p>
