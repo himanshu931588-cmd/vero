@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 from typing import Any, Dict, List, Optional
@@ -200,7 +201,7 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
     data_mode = "live_backend"
 
     if content_type == "url":
-        validated_url = normalize_and_validate_url(content)
+        validated_url = await asyncio.to_thread(normalize_and_validate_url, content)
         final_url = validated_url
         hostname = urlparse(validated_url).hostname or ""
         source_info = lookup_domain_reputation(hostname)
@@ -217,8 +218,10 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
             if resp_type and "html" not in resp_type and "xml" not in resp_type and "text" not in resp_type:
                 raise ValueError(f"URL returned unsupported content type: {resp_type}")
 
-            html = _decode_html_bytes(raw_bytes)
-            parsed = parse_article_html(html, fetched_url)
+            def _decode_and_parse(data: bytes, url_str: str) -> Dict[str, Any]:
+                return parse_article_html(_decode_html_bytes(data), url_str)
+
+            parsed = await asyncio.to_thread(_decode_and_parse, raw_bytes, fetched_url)
             headline_text = parsed["title"]
             body_only_text = parsed["body_text"]
             article_meta = {
@@ -244,6 +247,10 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
     else:
         if len(analysis_text) < 30:
             raise ValueError("Please paste at least 30 characters of news text for meaningful analysis.")
+
+    # Overlap external fact-check lookup with local NLP, readability, and summarization work
+    prelim_query = article_meta.get("title") or analysis_text[:120]
+    fc_task = asyncio.create_task(search_google_fact_check(prelim_query))
 
     nlp = analyze_text_signals(analysis_text)
     readability = analyze_readability(analysis_text)
@@ -440,7 +447,15 @@ async def analyze_news(content_type: str, content: str) -> Dict[str, Any]:
     # 9. External Fact-Check API integration
     query_source = article_meta.get("title") or (nlp["claims"][0] if nlp["claims"] else analysis_text[:120])
     fc_links = build_fact_check_links(query_source, prioritize_indian=bool(nlp["indian_context"]))
-    fc_matches = await search_google_fact_check(query_source)
+    if query_source == prelim_query:
+        fc_matches = await fc_task
+    else:
+        fc_task.cancel()
+        try:
+            await fc_task
+        except asyncio.CancelledError:
+            pass
+        fc_matches = await search_google_fact_check(query_source)
     fc_factor = evaluate_fact_check_matches(fc_matches)
     if fc_factor:
         factors.append(fc_factor)
